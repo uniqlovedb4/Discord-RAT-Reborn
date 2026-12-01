@@ -15,44 +15,50 @@ namespace builder
     /// </summary>
     internal partial class Form1 : Form
     {
-        private const string StubName = "Discord rat.exe";
+        /// <summary>
+        /// Stub names in lookup order. <c>DiscordRAT.exe</c> is what the project emits now;
+        /// the other two are the old name and the GitHub-renamed release asset, kept so a
+        /// release downloaded before the rename still builds.
+        /// </summary>
+        private static readonly string[] StubNames = { "DiscordRAT.exe", "Discord.rat.exe", "Discord rat.exe" };
+
         private const string OutputName = "Client-built.exe";
         private const string SettingsType = "Discord_rat.settings";
 
-        /// <summary>Frame colour around the two text boxes; the controls carry no border of their own.</summary>
-        private static readonly Color BorderColor = Color.FromArgb(43, 43, 54);
+        private static readonly Color Success = Color.FromArgb(63, 185, 80);
+        private static readonly Color Error = Color.FromArgb(248, 81, 73);
+        private static readonly Color Neutral = Color.FromArgb(224, 224, 224);
 
         private bool building;
 
         public Form1()
         {
             InitializeComponent();
-            // A channel snowflake is at most 20 digits; the token stays short enough to stay visible.
-            textBox1.MaxLength = 200;
-            textBox2.MaxLength = 20;
         }
 
-        /// <summary>
-        /// Draws the 1px frame around each text box. The controls use
-        /// <see cref="BorderStyle.None"/> because a fixed border paints a system colour.
-        /// </summary>
-        protected override void OnPaint(PaintEventArgs e)
+        /// <summary>Reveals or masks the token field.</summary>
+        private void checkBox1_CheckedChanged(object sender, EventArgs e)
         {
-            base.OnPaint(e);
-            using (Pen pen = new Pen(BorderColor))
+            textBox1.UseSystemPasswordChar = !checkBox1.Checked;
+        }
+
+        /// <summary>Rejects everything that is not a digit; a guild id has no other character.</summary>
+        private void textBox2_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
             {
-                Outline(e.Graphics, pen, textBox1);
-                Outline(e.Graphics, pen, textBox2);
+                e.Handled = true;
             }
         }
 
-        /// <summary>Strokes a rectangle one pixel outside the control bounds.</summary>
-        private static void Outline(Graphics graphics, Pen pen, Control control)
+        /// <summary>Writes the status line in the colour that matches the outcome.</summary>
+        private void SetStatus(string text, Color color)
         {
-            graphics.DrawRectangle(pen, control.Left - 1, control.Top - 1, control.Width + 1, control.Height + 1);
+            statusLabel.ForeColor = color;
+            statusLabel.Text = text;
         }
 
-        /// <summary>Validates the two fields, patches the stub and writes the payload.</summary>
+        /// <summary>Validates both fields, patches the stub and writes the payload.</summary>
         private async void button1_Click(object sender, EventArgs e)
         {
             if (building)
@@ -63,34 +69,32 @@ namespace builder
             string guild = textBox2.Text.Trim();
             if (token.Length < 20)
             {
-                DarkDialog.Show(this, "Build failed", "Bot token is missing or too short.");
+                SetStatus("Bot token is missing or too short.", Error);
                 return;
             }
             if (guild.Length < 18 || guild.Length > 20)
             {
-                DarkDialog.Show(this, "Build failed", "Guild id must be 18-20 digits.");
+                SetStatus("Guild ID must be 18-20 digits.", Error);
                 return;
             }
             string stub = ResolveStub();
             if (stub == null)
             {
-                DarkDialog.Show(
-                    this,
-                    "Build failed",
-                    "Payload stub not found. Build the payload project so that " + StubName + " sits in a Release folder next to the builder.");
+                SetStatus("Payload stub not found. Put " + StubNames[0] + " next to builder.exe.", Error);
                 return;
             }
 
             string outPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OutputName);
             SetBuilding(true);
+            SetStatus("Building...", Neutral);
             try
             {
                 await Task.Run(delegate { Patch(stub, outPath, token, guild); });
-                DarkDialog.Show(this, "Build complete", "Written to:\n" + outPath);
+                SetStatus("Done. " + outPath, Success);
             }
             catch (Exception error)
             {
-                DarkDialog.Show(this, "Build failed", error.Message);
+                SetStatus("Build failed: " + error.Message, Error);
             }
             finally
             {
@@ -106,6 +110,7 @@ namespace builder
             button1.Text = active ? "Building" : "Build";
             textBox1.ReadOnly = active;
             textBox2.ReadOnly = active;
+            checkBox1.Enabled = !active;
         }
 
         /// <summary>
@@ -115,19 +120,23 @@ namespace builder
         private static string ResolveStub()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string[] candidates =
+            string[] folders =
             {
-                Path.Combine(baseDir, "Release", StubName),
-                Path.Combine(baseDir, StubName),
-                Path.Combine(Environment.CurrentDirectory, "Release", StubName),
-                Path.Combine(Environment.CurrentDirectory, StubName),
-                Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Discord rat\bin\Release", StubName))
+                baseDir,
+                Path.Combine(baseDir, "Release"),
+                Environment.CurrentDirectory,
+                Path.Combine(Environment.CurrentDirectory, "Release"),
+                Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Discord rat\bin\Release"))
             };
-            foreach (string candidate in candidates)
+            foreach (string folder in folders)
             {
-                if (File.Exists(candidate))
+                foreach (string name in StubNames)
                 {
-                    return candidate;
+                    string candidate = Path.Combine(folder, name);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
                 }
             }
             return null;

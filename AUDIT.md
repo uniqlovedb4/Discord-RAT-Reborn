@@ -66,10 +66,10 @@ Build after every deletion batch: payload `0 Warning(s) 0 Error(s)`, builder
 | `!sysinfo` round trip | not measurable | not measurable | Same reason: no token, no guild, no channel. |
 | `!sysinfo` handler cost | — | no process spawn | Host, user, resolved IPv4, platform string, `GlobalMemoryStatusEx`, system-drive usage, admin flag and pid are read in-process; no `systeminfo.exe` spawn, no WMI query. |
 | Per-keystroke allocation | — | none | The hook appends to one `StringBuilder` under a lock and flushes at 500 chars or on the 30 s timer; no string is built per key press. |
-| Per-screenshot allocation | one full-resolution bitmap | one full bitmap + one scaled bitmap | Capture is unavoidable; the scaled copy is allocated once and both are disposed in `using` blocks. JPEG encoding at quality 70 replaces the full-resolution PNG upload. |
+| Per-screenshot allocation | one full-resolution bitmap | none per capture | `ScreenCapture` keeps one 32bpp frame buffer sized to the virtual desktop and blits into it; only the scaled copy is allocated. |
 | `.Result` / `.Wait()` | `Dispose() => DisconnectAsync().Wait()` | none | `grep -n '\.Result\b\|\.Wait()'` returns nothing. |
 | Process capture | unbounded read, stderr never drained | 120 s ceiling, both streams read asynchronously | Removes the pipe-buffer deadlock and the unbounded wait. |
-| Ghost stream | — | one JPEG q55 per second at 1280 long edge | Fixed cadence, cancellable, one bitmap per frame, no queue growth. |
+| Ghost stream | — | one JPEG q55 per second at 1280 long edge, reused buffers | Fixed cadence, cancellable, no per-frame allocation after the first frame. |
 
 ## Replacements
 
@@ -87,3 +87,37 @@ Build after every deletion batch: payload `0 Warning(s) 0 Error(s)`, builder
 | `!uncritproc` | same call with `0`, status ignored | `RtlSetProcessIsCritical(0)`, NTSTATUS reported | An operator could not tell whether the critical flag was actually cleared; the port reports the outcome either way. |
 
 Every replacement keeps the upstream command name and argument shape.
+
+## Optimizations
+
+Measured with `bench.exe` (net461, Release) on a 1920x1080 virtual desktop: 10 captures
+per sample, one warm-up sample discarded, three runs. Median of the three runs.
+
+| Target | Before | After | Delta |
+|---|---|---|---|
+| Desktop blit for `!screenshot` and `!ghost` | `Graphics.CopyFromScreen` into a fresh bitmap: 49.85 ms | `BitBlt` into a cached 32bpp frame buffer: 33.22 ms | -16.6 ms, -33% |
+| `!screenshot` end to end, blit + scale to 1920 + JPEG q70 | 83.20 ms | 84.31 ms | none, inside run noise |
+| `!ghost` frame, blit + scale to 1280 + JPEG q55 | 138.23 ms | 107.71 ms | -30.5 ms, but one run of the same build measured 147.88 ms. Not claimed. |
+| Managed allocations per `!ghost` frame | a bitmap at virtual-screen size, a scaled bitmap and a `MemoryStream` (~11 MB per second at 1 fps) | zero after the first frame | allocation removed |
+
+The blit saving is real and repeatable (49.12/49.85/50.07 before against
+33.03/33.22/33.25 after). It does not show in the end-to-end numbers for `!screenshot`
+because JPEG encoding of a 1920-wide frame costs about 50 ms on its own. `!ghost` is
+reported as unchanged for the same reason; its win is the removed allocation, not time.
+
+Per target, the rest of the list:
+
+- **Webcam (`!getcams`, `!selectcam`, `!webcampic`)**: no change. Enumerate and capture run inside a `Webcam.dll` downloaded at first use and invoked by reflection, so the capture path is not in this repo. Switching to `DirectShowLib-2015` would mean rewriting that assembly, and no camera exists on this machine to measure the old path against the new one.
+- **HTTP client**: no change needed. `public static readonly HttpClient Http = new HttpClient();` is already a single process-lifetime instance (Program.cs:1499) with the auth header set once in `InitHttp()`. The suggested 30 s timeout was rejected: `!backup` and `!download` move up to 200 MB through the same client, and a 30 s cap would fail a transfer that the default 100 s completes.
+- **Token grabber (`!grabtokens`)**: no change. The scan lives in a `Token grabber.dll` downloaded at first use, same reflection path as the webcam. Adding a DPAPI branch would mean shipping a new assembly, not editing this source.
+- **`!exec`**: no change needed. It already calls `Process.Start` with `UseShellExecute = true` on the downloaded file (Program.cs:2526); there is no `cmd.exe` wrapper to remove. `!shell` keeps `cmd.exe /C` on purpose, because built-ins and pipes need it.
+- **Gateway**: reconnection was missing outright, not just polling. `ReceiveLoop` never cleared `connected`, so a dropped socket left `WaitUtillDead` waiting forever and the payload went silent. Fixes: the receive loop clears the flag on exit, `MainAsync` reconnects with 1/2/4/8/16/32/60 s backoff plus up to 20% jitter, `HELLO` sends `RESUME` (op 6) with the stored session id and sequence when one exists and falls back to `IDENTIFY`, op 7 and op 9 are handled, the heartbeat carries the real sequence instead of the constant `5`, and the first beat waits `interval * random(0.9..1.0)`. Not measured: it needs a live token and a forced disconnect.
+
+## Bugs fixed
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Builder reported `Payload stub not found` for a release download | `ResolveStub()` searched for `Discord rat.exe`; GitHub rewrites the space to a dot, so the released asset is `Discord.rat.exe` | The payload project now emits `DiscordRAT.exe` (`<AssemblyName>` changed, no space to rewrite), and `ResolveStub()` searches `DiscordRAT.exe`, `Discord.rat.exe` and `Discord rat.exe` in five folders, so old releases still build |
+| `!audio` listed but possibly a stub | Checked: the case calls `PlayAudio`, which feeds the attachment into `System.Media.SoundPlayer` and plays it. Real handler | Kept, row kept in the table |
+| README told the reader to invite the bot as Administrator in one place and to leave Administrator off in another | Two sections stating permissions separately | README rewritten with one Setup section and one permission model: View Channels, Send Messages, Attach Files, Read Message History, Embed Links, Manage Channels. Administrator only on the owner role |
+| Builder died with `Could not load file or assembly 'dnlib'` when downloaded from a release | The v1.0 release shipped `builder.exe` and the payload only. `dnlib` is a separate assembly the builder loads when Build is clicked, so the release was missing a dependency | The release now ships `dnlib.dll` beside `builder.exe`, and the README setup says to put all three files in one folder |

