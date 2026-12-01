@@ -1,11 +1,16 @@
-﻿namespace builder
+﻿
+namespace builder
 {
     partial class Form1
     {
-        /// <summary>Required designer variable.</summary>
+        /// <summary>
+        /// Required designer variable.
+        /// </summary>
         private System.ComponentModel.IContainer components = null;
 
-        /// <summary>Clean up any resources being used.</summary>
+        /// <summary>
+        /// Clean up any resources being used.
+        /// </summary>
         /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
         protected override void Dispose(bool disposing)
         {
@@ -19,177 +24,100 @@
         #region Windows Form Designer generated code
 
         /// <summary>
-        /// Builds the dark layout. Colours, fonts and paint behaviour come from Theme; this
-        /// method only sets geometry and text.
+        /// Upstream layout, dark palette. Geometry and control order match the original
+        /// designer file; only colours and the native border style differ.
         /// </summary>
         private void InitializeComponent()
         {
-            this.headingLabel = new System.Windows.Forms.Label();
-            this.subLabel = new System.Windows.Forms.Label();
-            this.tokenLabel = new System.Windows.Forms.Label();
-            this.tokenBox = new builder.DarkTextBox();
-            this.revealButton = new builder.DarkButton();
-            this.guildLabel = new System.Windows.Forms.Label();
-            this.guildBox = new builder.DarkTextBox();
-            this.guildHint = new System.Windows.Forms.Label();
-            this.outLabel = new System.Windows.Forms.Label();
-            this.outBox = new builder.DarkTextBox();
-            this.browseButton = new builder.DarkButton();
-            this.statusLabel = new System.Windows.Forms.Label();
-            this.buildButton = new builder.DarkButton();
-            this.spinner = new builder.Spinner();
+            this.textBox1 = new System.Windows.Forms.TextBox();
+            this.label1 = new System.Windows.Forms.Label();
+            this.textBox2 = new System.Windows.Forms.TextBox();
+            this.label2 = new System.Windows.Forms.Label();
+            this.button1 = new System.Windows.Forms.Button();
             this.SuspendLayout();
-            //
-            // headingLabel
-            //
-            this.headingLabel.AutoSize = false;
-            this.headingLabel.Font = Theme.Heading;
-            this.headingLabel.ForeColor = Theme.TextPrimary;
-            this.headingLabel.Location = new System.Drawing.Point(24, 46);
-            this.headingLabel.Size = new System.Drawing.Size(600, 26);
-            this.headingLabel.Text = "Discord RAT by uniq";
-            //
-            // subLabel
-            //
-            this.subLabel.AutoSize = false;
-            this.subLabel.Font = Theme.Helper;
-            this.subLabel.ForeColor = Theme.TextSecondary;
-            this.subLabel.Location = new System.Drawing.Point(24, 74);
-            this.subLabel.Size = new System.Drawing.Size(620, 20);
-            this.subLabel.Text = "The token and guild id are written into the payload when you build.";
-            //
-            // tokenLabel
-            //
-            this.tokenLabel.AutoSize = true;
-            this.tokenLabel.Font = Theme.Body;
-            this.tokenLabel.ForeColor = Theme.TextPrimary;
-            this.tokenLabel.Location = new System.Drawing.Point(24, 112);
-            this.tokenLabel.Text = "Bot token";
-            //
-            // tokenBox
-            //
-            this.tokenBox.Location = new System.Drawing.Point(24, 134);
-            this.tokenBox.Size = new System.Drawing.Size(552, 38);
-            this.tokenBox.Masked = true;
-            this.tokenBox.MaxLength = 200;
-            this.tokenBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            //
-            // revealButton
-            //
-            this.revealButton.Location = new System.Drawing.Point(586, 134);
-            this.revealButton.Size = new System.Drawing.Size(116, 38);
-            this.revealButton.Text = "Show";
-            this.revealButton.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            //
-            // guildLabel
-            //
-            this.guildLabel.AutoSize = true;
-            this.guildLabel.Font = Theme.Body;
-            this.guildLabel.ForeColor = Theme.TextPrimary;
-            this.guildLabel.Location = new System.Drawing.Point(24, 182);
-            this.guildLabel.Text = "Guild id";
-            //
-            // guildBox
-            //
-            this.guildBox.Location = new System.Drawing.Point(24, 204);
-            this.guildBox.Size = new System.Drawing.Size(360, 38);
-            this.guildBox.MaxLength = 20;
-            //
-            // guildHint
-            //
-            this.guildHint.AutoSize = false;
-            this.guildHint.Font = Theme.Helper;
-            this.guildHint.ForeColor = Theme.TextSecondary;
-            this.guildHint.Location = new System.Drawing.Point(394, 213);
-            this.guildHint.Size = new System.Drawing.Size(300, 20);
-            this.guildHint.Text = "18-20 digits";
-            //
-            // outLabel
-            //
-            this.outLabel.AutoSize = true;
-            this.outLabel.Font = Theme.Body;
-            this.outLabel.ForeColor = Theme.TextPrimary;
-            this.outLabel.Location = new System.Drawing.Point(24, 252);
-            this.outLabel.Text = "Output folder";
-            //
-            // outBox
-            //
-            this.outBox.Location = new System.Drawing.Point(24, 274);
-            this.outBox.Size = new System.Drawing.Size(552, 38);
-            this.outBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            //
-            // browseButton
-            //
-            this.browseButton.Location = new System.Drawing.Point(586, 274);
-            this.browseButton.Size = new System.Drawing.Size(116, 38);
-            this.browseButton.Text = "Browse";
-            this.browseButton.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            //
-            // statusLabel
-            //
-            this.statusLabel.AutoSize = false;
-            this.statusLabel.Font = Theme.Helper;
-            this.statusLabel.ForeColor = Theme.TextSecondary;
-            this.statusLabel.Location = new System.Drawing.Point(24, 404);
-            this.statusLabel.Size = new System.Drawing.Size(540, 44);
-            this.statusLabel.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
-            this.statusLabel.Text = "";
-            //
-            // buildButton
-            //
-            this.buildButton.Location = new System.Drawing.Point(596, 440);
-            this.buildButton.Size = new System.Drawing.Size(130, 42);
-            this.buildButton.Text = "Build";
-            this.buildButton.Accent = true;
-            this.buildButton.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
-            //
-            // spinner
-            //
-            this.spinner.Location = new System.Drawing.Point(568, 452);
-            this.spinner.Size = new System.Drawing.Size(18, 18);
-            this.spinner.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
-            this.spinner.Active = false;
-            //
+            // 
+            // textBox1
+            // 
+            this.textBox1.BackColor = System.Drawing.Color.FromArgb(24, 24, 31);
+            this.textBox1.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.textBox1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
+            this.textBox1.Location = new System.Drawing.Point(41, 140);
+            this.textBox1.Name = "textBox1";
+            this.textBox1.Size = new System.Drawing.Size(259, 20);
+            this.textBox1.TabIndex = 0;
+            // 
+            // label1
+            // 
+            this.label1.AutoSize = true;
+            this.label1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
+            this.label1.Location = new System.Drawing.Point(41, 103);
+            this.label1.Name = "label1";
+            this.label1.Size = new System.Drawing.Size(53, 13);
+            this.label1.TabIndex = 1;
+            this.label1.Text = "Bot token";
+            // 
+            // textBox2
+            // 
+            this.textBox2.BackColor = System.Drawing.Color.FromArgb(24, 24, 31);
+            this.textBox2.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.textBox2.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
+            this.textBox2.Location = new System.Drawing.Point(44, 268);
+            this.textBox2.Name = "textBox2";
+            this.textBox2.Size = new System.Drawing.Size(256, 20);
+            this.textBox2.TabIndex = 2;
+            // 
+            // label2
+            // 
+            this.label2.AutoSize = true;
+            this.label2.ForeColor = System.Drawing.Color.FromArgb(160, 160, 176);
+            this.label2.Location = new System.Drawing.Point(38, 237);
+            this.label2.Name = "label2";
+            this.label2.Size = new System.Drawing.Size(42, 13);
+            this.label2.TabIndex = 3;
+            this.label2.Text = "Guild id";
+            // 
+            // button1
+            // 
+            this.button1.BackColor = System.Drawing.Color.FromArgb(139, 0, 0);
+            this.button1.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(43, 43, 54);
+            this.button1.FlatAppearance.BorderSize = 1;
+            this.button1.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(255, 0, 0);
+            this.button1.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.button1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
+            this.button1.Location = new System.Drawing.Point(679, 393);
+            this.button1.Name = "button1";
+            this.button1.Size = new System.Drawing.Size(75, 23);
+            this.button1.TabIndex = 4;
+            this.button1.Text = "Build";
+            this.button1.UseVisualStyleBackColor = false;
+            this.button1.Click += new System.EventHandler(this.button1_Click);
+            // 
             // Form1
-            //
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
+            // 
+            this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(750, 500);
-            this.MinimumSize = new System.Drawing.Size(640, 420);
-            this.Controls.Add(this.spinner);
-            this.Controls.Add(this.buildButton);
-            this.Controls.Add(this.statusLabel);
-            this.Controls.Add(this.browseButton);
-            this.Controls.Add(this.outBox);
-            this.Controls.Add(this.outLabel);
-            this.Controls.Add(this.guildHint);
-            this.Controls.Add(this.guildBox);
-            this.Controls.Add(this.guildLabel);
-            this.Controls.Add(this.revealButton);
-            this.Controls.Add(this.tokenBox);
-            this.Controls.Add(this.tokenLabel);
-            this.Controls.Add(this.subLabel);
-            this.Controls.Add(this.headingLabel);
+            this.BackColor = System.Drawing.Color.FromArgb(18, 18, 22);
+            this.ClientSize = new System.Drawing.Size(800, 450);
+            this.Controls.Add(this.button1);
+            this.Controls.Add(this.label2);
+            this.Controls.Add(this.textBox2);
+            this.Controls.Add(this.label1);
+            this.Controls.Add(this.textBox1);
+            this.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
             this.Name = "Form1";
+            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+            this.Text = "Discord RAT by uniq - builder";
             this.ResumeLayout(false);
             this.PerformLayout();
+
         }
 
         #endregion
 
-        private System.Windows.Forms.Label headingLabel;
-        private System.Windows.Forms.Label subLabel;
-        private System.Windows.Forms.Label tokenLabel;
-        private DarkTextBox tokenBox;
-        private DarkButton revealButton;
-        private System.Windows.Forms.Label guildLabel;
-        private DarkTextBox guildBox;
-        private System.Windows.Forms.Label guildHint;
-        private System.Windows.Forms.Label outLabel;
-        private DarkTextBox outBox;
-        private DarkButton browseButton;
-        private System.Windows.Forms.Label statusLabel;
-        private DarkButton buildButton;
-        private Spinner spinner;
+        private System.Windows.Forms.TextBox textBox1;
+        private System.Windows.Forms.Label label1;
+        private System.Windows.Forms.TextBox textBox2;
+        private System.Windows.Forms.Label label2;
+        private System.Windows.Forms.Button button1;
     }
 }

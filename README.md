@@ -1,80 +1,118 @@
-# DiscordRAT 2.0
-Discord Remote Administration Tool fully written in c#.
+# Discord RAT by uniq
 
-This is a RAT controlled over Discord with over 40 post exploitation modules.
+Discord Remote Administration Tool fully written in C#. Fork of
+[moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0) with a dark builder,
+cleaned-up source, and additional post-exploitation modules. Output payload size ~140 KB.
 
-The output file size also around ~75kb!
+## Disclaimer
 
-## **Disclaimer:**
+This software is provided for educational and research purposes only. Do not use it to harm
+anyone, to access systems you do not own, or for any illegal activity. The author is not
+responsible for how this software is used, and accepts no liability for any damage, legal
+consequence, or misuse that results from it. If you do not agree with these terms, do not
+download or use this software.
 
-This tool is for educational use only, the author will not be held responsible for any misuse of this tool.
+## Credits
 
-## **Credits**
-The rootkit in the project was made by "bytecode77". The source of the rootkit can be found here: https://github.com/bytecode77/r77-rootkit
+- Rootkit component: [bytecode77/r77-rootkit](https://github.com/bytecode77/r77-rootkit)
+- Original project: [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0)
 
-## **Setup Guide:**
-Download the pre-complied binary's here https://github.com/moom825/Discord-RAT-2.0/releases/tag/2.0
+## Setup
 
-You will first need to register a bot with the Discord developer portal and then add the bot to the Discord server that you want to use to control the bot (make sure the bot has administrator privileges in the Discord server).
-Once the bot is created open "builder.exe" and paste the token in, and paste the guild ID of where you invited the bot
+1. Download the latest release from
+   [Releases](https://github.com/uniqlovedb4/Discord-RAT-by-uniq/releases/latest).
+2. Register a bot in the [Discord Developer Portal](https://discord.com/developers/applications).
+   Enable the **Message Content** privileged intent.
+3. Invite the bot to a server you control. The bot needs **Administrator** permission.
+4. Run `builder.exe`.
+5. Paste the bot token into the **Bot Token** field.
+6. Paste the server (guild) ID into the **Guild ID** field.
+7. Click **Build**. `Client-built.exe` is written beside `builder.exe`.
+8. Run `Client-built.exe` on the target machine. It creates a `session-N` channel in your
+   server and posts the session number there.
+9. Type commands in that channel.
 
-Then if the steps above were successful, you can launch the file by executing ```Client-built.exe```. It will create a new channel and post a message on the server with a generated session number.\
-Now your bot should be available to use ! 
+## Requirements
 
-**Requirements:**\
-Windows(x64)
+- Windows 10 or 11 (x64)
+- .NET Framework 4.6.1 or later
+- A Discord account and a server you control
 
-## **Commands**
-```
-Available commands are :
---> !message = Show a message box displaying your text / Syntax  = "!message example"
---> !shell = Execute a shell command /Syntax  = "!shell whoami"
---> !voice = Make a voice say outloud a custom sentence / Syntax = "!voice test"
---> !admincheck = Check if program has admin privileges
---> !cd = Changes directory
---> !dir = display all items in current dir
---> !download = Download a file from infected computer
---> !upload = Upload file to the infected computer / Syntax = "!upload file.png" (with attachment)
---> !uploadlink = Upload file to the infected computer / Syntax = "!upload link file.png"
---> !delete = deletes a file / Syntax = "!delete / path to / the / file.txt"
---> !write = Type your desired sentence on computer
---> !wallpaper = Change infected computer wallpaper / Syntax = "!wallpaper" (with attachment)
---> !clipboard = Retrieve infected computer clipboard content
---> !idletime = Get the idle time of user's on target computer
---> !currentdir = display the current dir
---> !block = Blocks user's keyboard and mouse / Warning : Admin rights are required
---> !unblock = Unblocks user's keyboard and mouse / Warning : Admin rights are required
---> !screenshot = Get the screenshot of the user's current screen
---> !exit = Exit program
---> !kill = Kill a session or all sessions / Syntax = "!kill session-3" or "!kill all"
---> !uacbypass = attempt to bypass uac to gain admin by using windir and slui
---> !shutdown = shutdown computer
---> !restart = restart computer
---> !logoff = log off current user
---> !bluescreen = BlueScreen PC
---> !datetime = display system date and time
---> !prockill = kill a process by name / syntax = "!kill process"
---> !disabledefender = Disable windows defender(requires admin)
---> !disablefirewall = Disable windows firewall(requires admin)
---> !audio = play a audio file on the target computer / Syntax = "!audio" (with attachment)
---> !critproc = make program a critical process. meaning if its closed the computer will bluescreen(Admin rights are required)
---> !uncritproc = if the process is a critical process it will no longer be a critical process meaning it can be closed without bluescreening(Admin rights are required)
---> !website = open a website on the infected computer / syntax = "!website www.google.com"
---> !disabletaskmgr = disable task manager(Admin rights are required)
---> !enabletaskmgr = enable task manager(if disabled)(Admin rights are required)
---> !startup = add to startup(when computer go on this file starts)
---> !geolocate = Geolocate computer using latitude and longitude of the ip adress with google map / Warning : Geolocating IP adresses is not very precise
---> !listprocess = Get all process's
---> !password = grab all passwords
---> !rootkit = Launch a rootkit (the process will be hidden from taskmgr and you wont be able to see the file)(Admin rights are required)
---> !unrootkit = Remove the rootkit(Admin rights are required)
---> !getcams = Grab the cameras names and their respected selection number
---> !selectcam = Select camera to take a picture out of (default will be camera 1)/ Syntax "!selectcam 1"
---> !webcampic = Take a picture out of the selected webcam
---> !grabtokens = Grab all discord tokens on the current pc
---> !help = This help menu
-```
+## Commands
 
-## Donation
-### Buy me a coffee!
-BTC: bc1qg4zy8w5swc66k9xg29c2x6ennn5cyv2ytlp0a6
+| Command | Description |
+|---|---|
+| `!activewin` | Title of the foreground window |
+| `!admincheck` | Report whether the payload runs as administrator |
+| `!audio` | Play an audio file attached to the message |
+| `!backup <path>` | Zip a file or folder and upload it, 200 MB cap |
+| `!battery` | Battery percentage and AC state |
+| `!block` | Block keyboard and mouse input |
+| `!bluescreen` | Trigger a bug check through `NtRaiseHardError` |
+| `!cd <path>` | Change the working directory |
+| `!cleantemp` | Delete files directly inside the temp folder |
+| `!clipboard` | Read the clipboard |
+| `!critproc` | Mark the payload process critical, terminating it bug checks the host |
+| `!currentdir` | Print the working directory |
+| `!datetime` | Date and time on the host |
+| `!dbcheck <path>` | Run `PRAGMA integrity_check` on a SQLite file |
+| `!delete <path>` | Delete a file |
+| `!dir` | List entries in the working directory |
+| `!disabledefender` | Clear Defender exclusions, turn real-time monitoring off, read the state |
+| `!disablefirewall` | Turn every firewall profile off through `netsh` |
+| `!disabletaskmgr` | Set the Task Manager policy value |
+| `!disks` | Capacity and free space per drive |
+| `!docker` | `docker ps -a` |
+| `!download <path>` | Upload a file from the host |
+| `!enabletaskmgr` | Remove the Task Manager policy value |
+| `!env` | Dump environment variables |
+| `!exec <url>` | Download an executable into the temp folder and start it |
+| `!exit` | Remove persistence and exit |
+| `!frblo start\|stop` | Rotate the primary display a quarter turn every two seconds |
+| `!geolocate` | Geolocate the public IP and link a map |
+| `!getcams` | List camera indices |
+| `!ghost start\|stop` | Stream one JPEG frame per second until stopped |
+| `!grabtokens` | Scan leveldb stores for Discord tokens |
+| `!help` | List every command |
+| `!idletime` | Idle time in seconds |
+| `!imgread <path>` | Upload an image file |
+| `!ipconfig` | `ipconfig /all` |
+| `!keylog_dump` | Post the keylog buffer and clear it |
+| `!keylog_start` | Start the low-level keyboard hook |
+| `!keylog_stop` | Unhook and flush the remainder |
+| `!kill <session-N\|all>` | Delete one session channel or all of them |
+| `!listprocess` | List running processes |
+| `!lock` | Lock the workstation |
+| `!logoff` | Log the current user off |
+| `!message <text>` | Show a message box on the host |
+| `!netstat` | Established TCP connections with owning process IDs |
+| `!password` | Run the password stealer |
+| `!ping <host>` | Four ICMP echoes |
+| `!png` | Zip PNG files found under Pictures and Desktop |
+| `!ports <host> [ports]` | TCP connect scan, 0.5 s per port, comma separated list |
+| `!prockill <name\|pid>` | Kill by exact process name or PID |
+| `!restart` | Restart the host |
+| `!rootkit` | Load and start the rootkit DLL |
+| `!screenshot` | Capture the desktop as JPEG, long edge capped at 1920 |
+| `!selectcam <index>` | Select the webcam index |
+| `!services` | Service state through `sc query` |
+| `!shell <command>` | Run a shell command, 120 second ceiling |
+| `!shutdown` | Shut the host down |
+| `!startup` | Add the payload to startup |
+| `!sysinfo` | Host, user, IP, CPU, RAM, disk, admin flag, PID |
+| `!tail <path> [lines]` | Last lines of a file |
+| `!txtread <path>` | Upload a text file, 200 KB cap |
+| `!uncritproc` | Clear the critical-process flag |
+| `!unblock` | Release blocked input |
+| `!unrootkit` | Stop and unload the rootkit |
+| `!upload <path>` | Write the message attachment to a path on the host |
+| `!uploadlink <url> <path>` | Download a URL to a path on the host |
+| `!uptime` | Time since boot |
+| `!uacbypass` | Attempt a UAC bypass through SilentCleanup |
+| `!voice <text>` | Speak text through the default audio device |
+| `!volume <0-100>` | Set the default playback volume |
+| `!wallpaper` | Set the desktop wallpaper from the message attachment |
+| `!webcampic` | Capture a frame from the selected camera |
+| `!website <url>` | Open a URL on the host |
+| `!wifi` | Saved wireless profiles |
+| `!write <text>` | Type text into the focused window |

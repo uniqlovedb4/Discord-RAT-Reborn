@@ -11,158 +11,86 @@ namespace builder
 {
     /// <summary>
     /// Builds a client payload: loads the compiled stub, rewrites the two settings literals
-    /// and writes <c>Client-built.exe</c> to the chosen folder.
+    /// and writes <c>Client-built.exe</c> beside the builder.
     /// </summary>
-    internal partial class Form1 : DarkForm
+    internal partial class Form1 : Form
     {
         private const string StubName = "Discord rat.exe";
         private const string OutputName = "Client-built.exe";
         private const string SettingsType = "Discord_rat.settings";
 
-        private bool suppressingGuildEvents;
+        /// <summary>Frame colour around the two text boxes; the controls carry no border of their own.</summary>
+        private static readonly Color BorderColor = Color.FromArgb(43, 43, 54);
+
         private bool building;
 
         public Form1()
         {
             InitializeComponent();
-            SetTitleText("Discord RAT by uniq - builder");
-            outBox.Value = Environment.CurrentDirectory;
-            WireEvents();
-            ValidateGuild();
+            // A channel snowflake is at most 20 digits; the token stays short enough to stay visible.
+            textBox1.MaxLength = 200;
+            textBox2.MaxLength = 20;
         }
 
-        /// <summary>Wires every control once, after the designer has built the tree.</summary>
-        private void WireEvents()
+        /// <summary>
+        /// Draws the 1px frame around each text box. The controls use
+        /// <see cref="BorderStyle.None"/> because a fixed border paints a system colour.
+        /// </summary>
+        protected override void OnPaint(PaintEventArgs e)
         {
-            revealButton.Click += delegate
+            base.OnPaint(e);
+            using (Pen pen = new Pen(BorderColor))
             {
-                tokenBox.Masked = !tokenBox.Masked;
-                revealButton.Text = tokenBox.Masked ? "Show" : "Hide";
-            };
-
-            guildBox.ValueChanged += delegate
-            {
-                if (suppressingGuildEvents)
-                {
-                    return;
-                }
-                // Numeric only: a channel snowflake has no other characters.
-                string digits = string.Empty;
-                foreach (char c in guildBox.Value)
-                {
-                    if (c >= '0' && c <= '9')
-                    {
-                        digits += c;
-                    }
-                }
-                if (digits.Length > 20)
-                {
-                    digits = digits.Substring(0, 20);
-                }
-                if (digits != guildBox.Value)
-                {
-                    suppressingGuildEvents = true;
-                    guildBox.Value = digits;
-                    suppressingGuildEvents = false;
-                }
-                ValidateGuild();
-            };
-
-            browseButton.Click += delegate
-            {
-                string picked = DarkFolderBrowser.Browse(this, outBox.Value);
-                if (!string.IsNullOrEmpty(picked))
-                {
-                    outBox.Value = picked;
-                }
-            };
-
-            buildButton.Click += BuildButton_Click;
+                Outline(e.Graphics, pen, textBox1);
+                Outline(e.Graphics, pen, textBox2);
+            }
         }
 
-        /// <summary>Live 18-20 digit check. Paints the error underline and hint while invalid.</summary>
-        private bool ValidateGuild()
+        /// <summary>Strokes a rectangle one pixel outside the control bounds.</summary>
+        private static void Outline(Graphics graphics, Pen pen, Control control)
         {
-            string value = guildBox.Value;
-            bool invalid = value.Length > 0 && (value.Length < 18 || value.Length > 20);
-            guildBox.Invalid = invalid;
-            if (value.Length == 0)
-            {
-                guildHint.ForeColor = Theme.TextSecondary;
-                guildHint.Text = "18-20 digits";
-            }
-            else if (invalid)
-            {
-                guildHint.ForeColor = Theme.Error;
-                guildHint.Text = value.Length + " digits - expected 18-20";
-            }
-            else
-            {
-                guildHint.ForeColor = Theme.Success;
-                guildHint.Text = value.Length + " digits - valid";
-            }
-            return !invalid && value.Length > 0;
+            graphics.DrawRectangle(pen, control.Left - 1, control.Top - 1, control.Width + 1, control.Height + 1);
         }
 
-        /// <summary>Writes the status line in the palette colour for the outcome.</summary>
-        private void SetStatus(string text, Color color)
-        {
-            statusLabel.ForeColor = color;
-            statusLabel.Text = text;
-        }
-
-        private async void BuildButton_Click(object sender, EventArgs e)
+        /// <summary>Validates the two fields, patches the stub and writes the payload.</summary>
+        private async void button1_Click(object sender, EventArgs e)
         {
             if (building)
             {
                 return;
             }
-            string token = tokenBox.Value.Trim();
-            string guild = guildBox.Value.Trim();
+            string token = textBox1.Text.Trim();
+            string guild = textBox2.Text.Trim();
             if (token.Length < 20)
             {
-                SetStatus("Bot token is missing or too short.", Theme.Error);
-                DarkDialog.Show(this, "Build failed", "Bot token is missing or too short.", DialogKind.Error);
+                DarkDialog.Show(this, "Build failed", "Bot token is missing or too short.");
                 return;
             }
-            if (!ValidateGuild())
+            if (guild.Length < 18 || guild.Length > 20)
             {
-                SetStatus("Guild id must be 18-20 digits.", Theme.Error);
-                DarkDialog.Show(this, "Build failed", "Guild id must be 18-20 digits.", DialogKind.Error);
-                return;
-            }
-            string folder = outBox.Value.Trim();
-            if (folder.Length == 0 || !Directory.Exists(folder))
-            {
-                SetStatus("Output folder does not exist.", Theme.Error);
-                DarkDialog.Show(this, "Build failed", "Output folder does not exist.", DialogKind.Error);
+                DarkDialog.Show(this, "Build failed", "Guild id must be 18-20 digits.");
                 return;
             }
             string stub = ResolveStub();
             if (stub == null)
             {
-                SetStatus("Payload stub not found.", Theme.Error);
                 DarkDialog.Show(
                     this,
                     "Build failed",
-                    "Payload stub not found. Build the payload project so that " + StubName + " sits in a Release folder next to the builder.",
-                    DialogKind.Error);
+                    "Payload stub not found. Build the payload project so that " + StubName + " sits in a Release folder next to the builder.");
                 return;
             }
 
-            string outPath = Path.Combine(folder, OutputName);
+            string outPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OutputName);
             SetBuilding(true);
-            SetStatus("Building " + outPath, Theme.TextSecondary);
             try
             {
                 await Task.Run(delegate { Patch(stub, outPath, token, guild); });
-                SetStatus("Built to " + outPath, Theme.Success);
-                DarkDialog.Show(this, "Build complete", "Written to:\n" + outPath, DialogKind.Success);
+                DarkDialog.Show(this, "Build complete", "Written to:\n" + outPath);
             }
             catch (Exception error)
             {
-                SetStatus("Build failed: " + error.Message, Theme.Error);
-                DarkDialog.Show(this, "Build failed", error.Message, DialogKind.Error);
+                DarkDialog.Show(this, "Build failed", error.Message);
             }
             finally
             {
@@ -170,18 +98,14 @@ namespace builder
             }
         }
 
-        /// <summary>Locks the form while a build runs and spins the accent progress arc.</summary>
+        /// <summary>Locks the form while the patch runs on a worker thread.</summary>
         private void SetBuilding(bool active)
         {
             building = active;
-            spinner.Active = active;
-            buildButton.Enabled = !active;
-            buildButton.Text = active ? "Building" : "Build";
-            tokenBox.ReadOnly = active;
-            guildBox.ReadOnly = active;
-            outBox.ReadOnly = active;
-            browseButton.Enabled = !active;
-            revealButton.Enabled = !active;
+            button1.Enabled = !active;
+            button1.Text = active ? "Building" : "Build";
+            textBox1.ReadOnly = active;
+            textBox2.ReadOnly = active;
         }
 
         /// <summary>
