@@ -10,8 +10,8 @@ using System.Windows.Forms;
 namespace builder
 {
     /// <summary>
-    /// Builds a client payload: loads the compiled stub, rewrites the two settings literals
-    /// and writes <c>Client-built.exe</c> beside the builder.
+    /// Builds a client payload: loads the compiled stub, rewrites the two settings literals and
+    /// writes the patched EXE to the path the operator picks in the save dialog.
     /// </summary>
     internal partial class Form1 : Form
     {
@@ -22,7 +22,7 @@ namespace builder
         /// </summary>
         private static readonly string[] StubNames = { "DiscordRAT.exe", "Discord.rat.exe", "Discord rat.exe" };
 
-        private const string OutputName = "Client-built.exe";
+        private const string OutputName = "DiscordRAT.exe";
         private const string SettingsType = "Discord_rat.settings";
 
         private static readonly Color Success = Color.FromArgb(63, 185, 80);
