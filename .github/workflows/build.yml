@@ -1,0 +1,83 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET Framework 4.6.1 targeting pack
+        run: choco install netfx-4.6.1-devpack -y --no-progress
+
+      - name: Locate MSBuild
+        id: msbuild
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found at $vswhere" }
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+          Write-Output "msbuild=$msbuild"
+          "path=$msbuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build payload
+        shell: pwsh
+        run: |
+          & "${{ steps.msbuild.outputs.path }}" "Discord rat\Discord rat.csproj" `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /warnaserror `
+            /verbosity:minimal
+
+      - name: Build builder
+        shell: pwsh
+        run: |
+          & "${{ steps.msbuild.outputs.path }}" "builder\builder.csproj" `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /warnaserror `
+            /verbosity:minimal
+
+      - name: Verify embedded plugins
+        shell: pwsh
+        run: |
+          $expected = @(
+            'Plugin.PasswordStealer',
+            'Plugin.rootkit',
+            'Plugin.unrootkit',
+            'Plugin.Webcam',
+            'Plugin.TokenGrabber'
+          )
+          $assembly = [System.Reflection.Assembly]::LoadFile((Resolve-Path 'Discord rat\bin\Release\DiscordRAT.exe'))
+          $actual = $assembly.GetManifestResourceNames()
+          foreach ($name in $expected) {
+            if ($actual -notcontains $name) { throw "missing embedded resource: $name" }
+          }
+          $size = (Get-Item 'Discord rat\bin\Release\DiscordRAT.exe').Length
+          Write-Output "payload bytes: $size"
+          if ($size -lt 4000000) { throw "payload is $size bytes; the plugins were probably not embedded" }
+
+      - name: Upload payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiscordRAT-payload
+          path: Discord rat/bin/Release/DiscordRAT.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload builder
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder
+          path: |
+            builder/bin/Release/builder.exe
+            builder/bin/Release/dnlib.dll
+          if-no-files-found: error
+          retention-days: 7
