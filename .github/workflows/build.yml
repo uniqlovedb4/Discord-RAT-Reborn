@@ -11,7 +11,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install .NET Framework 4.6.1 targeting pack
         run: choco install netfx-4.6.1-devpack -y --no-progress
@@ -65,7 +65,7 @@ jobs:
           if ($size -lt 4000000) { throw "payload is $size bytes; the plugins were probably not embedded" }
 
       - name: Upload payload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: DiscordRAT-payload
           path: Discord rat/bin/Release/DiscordRAT.exe
@@ -73,7 +73,7 @@ jobs:
           retention-days: 7
 
       - name: Upload builder
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: builder
           path: |
