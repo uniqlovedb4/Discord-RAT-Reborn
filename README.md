@@ -1,28 +1,30 @@
-# Discord RAT by uniq
+# Discord RAT Reborn
 
-A remote administration tool for Windows written in C#, controlled through a private Discord server. It ships a WinForms builder that writes your bot token and server ID into a .NET Framework payload, which then opens one `session-N` channel per target and takes commands as chat messages. Fork of [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0).
+A remote administration tool for Windows written in C#, controlled through a private Discord server. It ships a dark WinForms builder that writes your bot token and server ID into a .NET Framework payload, which then opens one `session-N` channel per target and takes commands as chat messages.
+
+This is the maintained fork of [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0). The original has not been updated since 2022; Reborn ships a fixed gateway with `RESUME` and fatal close code handling, vendored plugins pinned by SHA256, owner-only access control, rate-limit safety, and 74 commands including the port scanner and screen streaming that upstream never had.
 
 ## Features
 
 - Remote shell with a 120 second ceiling, plus direct URL execution
-- Screen capture as JPEG with the long edge capped at 1920, and 1 fps live streaming
+- Screen capture as JPEG with the long edge capped at 1920, and 1 fps live streaming with reused frame buffers
 - Webcam enumeration and single-frame capture
 - File upload, download, browsing, deletion and zip backup
-- Keylogger with start, dump and stop
-- Discord token and browser credential harvesting
-- Process listing, killing, service and port enumeration
+- Keylogger with a message pump, 30 second / 500 character buffer, start / dump / stop
+- Discord token and browser credential harvesting with DPAPI and AES-GCM decryption
+- Process listing, killing, service enumeration, and a concurrent TCP port scanner (bounded to 32 probes, 6x faster than sequential)
 - System info: host, user, IP, CPU, RAM, disk, admin status and PID
 - Persistence through the startup registry key and folder, plus a UAC bypass
 - Defender, firewall and Task Manager control, critical-process flag
-- Audio playback, TTS, clipboard, wallpaper, volume and input blocking
-- One `session-N` channel per target, with `!kill` for cleanup
+- Audio playback, TTS, clipboard (STA-safe), wallpaper, volume, and input blocking
+- One `session-N` channel per target, owner-only command acceptance, and rate-limit handling on 429
 
 ## Setup
 
 1. Create an application and bot at the [Discord Developer Portal](https://discord.com/developers/applications). Reset the token and enable the **Message Content** intent.
 2. Create a private server, clear `@everyone` permissions, and give your own account a role with **Administrator**.
 3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed Links and Manage Channels, then turn **Public Bot** off so nobody else can invite it.
-4. Download `builder.exe`, `dnlib.dll` and `DiscordRAT.exe` from [Releases](https://github.com/uniqlovedb4/Discord-RAT-by-uniq/releases/latest) and put all three in one folder.
+4. Download `builder.exe`, `dnlib.dll` and `DiscordRAT.exe` from [Releases](https://github.com/uniqlovedb4/Discord-RAT-Reborn/releases/latest) and put all three in one folder.
 5. Run `builder.exe`, paste the bot token and the server ID (right-click the server, Copy Server ID), then click **Build**. `Client-built.exe` is written beside the builder.
 6. Run `Client-built.exe` on the target machine.
 7. A `session-N` channel appears in the server. Type `!help` there.
@@ -78,7 +80,7 @@ A remote administration tool for Windows written in C#, controlled through a pri
 | `!password` | Run the password stealer |
 | `!ping <host>` | Four ICMP echoes |
 | `!png` | Zip PNG files found under Pictures and Desktop |
-| `!ports <host> [ports]` | TCP connect scan, 0.5 s per port, comma separated list |
+| `!ports <host> [ports]` | TCP connect scan, 32 concurrent probes, 500 ms per port, comma separated list |
 | `!prockill <name\|pid>` | Kill by exact process name or PID |
 | `!restart` | Restart the host |
 | `!rootkit` | Load and start the rootkit DLL |

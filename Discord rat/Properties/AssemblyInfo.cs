@@ -5,11 +5,11 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("Discord rat")]
-[assembly: AssemblyDescription("")]
+[assembly: AssemblyTitle("Discord RAT Reborn")]
+[assembly: AssemblyDescription("Discord RAT Reborn - a maintained Discord C2 RAT")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("Discord rat")]
+[assembly: AssemblyProduct("Discord RAT Reborn")]
 [assembly: AssemblyCopyright("Copyright ©  2022")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

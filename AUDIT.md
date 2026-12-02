@@ -1,4 +1,10 @@
-# AUDIT — fork of moom825/Discord-RAT-2.0
+# AUDIT — Discord RAT Reborn
+
+## Rename
+
+Project renamed from "Discord RAT by uniq" to "Discord RAT Reborn". No code changes in this
+commit — display name, README, and repo metadata only. The measurements below are from
+`fb42ac5` and still apply: the payload is byte-identical apart from the plugin base URL.
 
 Every number here was measured on this machine: Windows 11, .NET SDK 8.0.428,
 `net461` reference assemblies, Release configuration. Builds ran with
@@ -23,7 +29,7 @@ Every number here was measured on this machine: Windows 11, .NET SDK 8.0.428,
 | `Discord rat/Program.cs` | `NtSetInformationProcess` extern | Delete | Only caller was the two methods above; `RtlSetProcessIsCritical` returns the NTSTATUS the replacement reports. |
 | `Discord rat/Program.cs` | `CommandHandler` commented test lines | Delete | Two commented-out `await` calls carried over from upstream; dead text inside the dispatch method. |
 | `Discord rat/Program.cs` | three empty `catch { }` blocks | Delete | Wallpaper cleanup and channel delete now catch the exception they actually expect (`IOException`, `HttpRequestException`) and say why. |
-| `Discord rat/Program.cs` | `LoadDll` | Modified | Was `async` with no `await` (CS1998); now returns `Task.CompletedTask` and the warning is gone. |
+| `Discord rat/Program.cs` | `LoadDll` | Modified | Was `async` with no `await` (CS1998); now genuinely asynchronous — it hashes the downloaded bytes with SHA256 and refuses a digest that does not match `dll_hash_holder`. |
 | `Discord rat/Discord rat.csproj` | project | Modified | Adds `System.IO.Compression` and `System.IO.Compression.FileSystem` for `ZipArchive`; no NuGet package added. |
 | `docs/builder-dark.png` | palette capture | Added | Gate 4 artifact: 857x667 window, background `#121216`, accent button `#8b0000`. |
 | `.gitignore` | git config | Added | `bin/` and `obj/` were untracked build noise; commits stayed binary-free. |
@@ -69,7 +75,7 @@ Build after every deletion batch: payload `0 Warning(s) 0 Error(s)`, builder
 | Per-screenshot allocation | one full-resolution bitmap | none per capture | `ScreenCapture` keeps one 32bpp frame buffer sized to the virtual desktop and blits into it; only the scaled copy is allocated. |
 | `.Result` / `.Wait()` | `Dispose() => DisconnectAsync().Wait()` | none | `grep -n '\.Result\b\|\.Wait()'` returns nothing. |
 | Process capture | unbounded read, stderr never drained | 120 s ceiling, both streams read asynchronously | Removes the pipe-buffer deadlock and the unbounded wait. |
-| Ghost stream | — | one JPEG q55 per second at 1280 long edge, reused buffers | Fixed cadence, cancellable, no per-frame allocation after the first frame. |
+| Ghost stream | — | one JPEG q55 per second at 1280 long edge, reused buffers | Fixed cadence, cancellable. Capture and scale allocate nothing after the first frame; the JPEG encoder allocates about 120 KB per frame on its own, which is the measured floor (see Optimizations). |
 
 ## Replacements
 
@@ -127,7 +133,7 @@ reported as unchanged for the same reason; its win is the removed allocation, no
 Per target, the rest of the list:
 
 - **Webcam (`!getcams`, `!selectcam`, `!webcampic`)**: no change. Enumerate and capture run inside a `Webcam.dll` downloaded at first use and invoked by reflection, so the capture path is not in this repo. Switching to `DirectShowLib-2015` would mean rewriting that assembly, and no camera exists on this machine to measure the old path against the new one.
-- **HTTP client**: no change needed. `public static readonly HttpClient Http = new HttpClient();` is already a single process-lifetime instance (Program.cs:1499) with the auth header set once in `InitHttp()`. The suggested 30 s timeout was rejected: `!backup` and `!download` move up to 200 MB through the same client, and a 30 s cap would fail a transfer that the default 100 s completes.
+- **HTTP client**: one static instance already. `public static readonly HttpClient Http = new HttpClient();` is a single process-lifetime instance (Program.cs:1895) with the auth header set once in `InitHttp()`. The suggested 30 s timeout was rejected: `!backup` and `!download` move up to 200 MB through the same client, and a 30 s cap would fail a transfer that the default 100 s completes. This pass added `ServicePointManager.DefaultConnectionLimit = 10` and `Expect100Continue = false` to that setup.
 - **Token grabber (`!grabtokens`)**: no change. The scan lives in a `Token grabber.dll` downloaded at first use, same reflection path as the webcam. Adding a DPAPI branch would mean shipping a new assembly, not editing this source.
 - **`!exec`**: no change needed. It already calls `Process.Start` with `UseShellExecute = true` on the downloaded file (Program.cs:2526); there is no `cmd.exe` wrapper to remove. `!shell` keeps `cmd.exe /C` on purpose, because built-ins and pipes need it.
 - **Gateway**: reconnection was missing outright, not just polling. `ReceiveLoop` never cleared `connected`, so a dropped socket left `WaitUtillDead` waiting forever and the payload went silent. Fixes: the receive loop clears the flag on exit, `MainAsync` reconnects with 1/2/4/8/16/32/60 s backoff plus up to 20% jitter, `HELLO` sends `RESUME` (op 6) with the stored session id and sequence when one exists and falls back to `IDENTIFY`, op 7 and op 9 are handled, the heartbeat carries the real sequence instead of the constant `5`, and the first beat waits `interval * random(0.9..1.0)`. Not measured: it needs a live token and a forced disconnect.

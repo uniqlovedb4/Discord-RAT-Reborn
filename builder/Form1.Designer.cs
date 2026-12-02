@@ -143,7 +143,7 @@ namespace builder
             this.MinimumSize = new System.Drawing.Size(480, 260);
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "Discord RAT by uniq - builder";
+            this.Text = "Discord RAT Reborn - builder";
             this.ResumeLayout(false);
             this.PerformLayout();
 
