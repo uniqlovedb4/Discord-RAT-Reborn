@@ -208,10 +208,10 @@ command was not touched, the row says so and gives the reason rather than a bare
 
 | Command | Current state | Finding | Action taken | Measured delta |
 |---|---|---|---|---|
-| `!grabtokens` | loads `Token grabber.dll` by reflection, invokes `Run` | plugin came from a third party URL that could be repointed | URL moved to this fork, SHA256 pinned, `!grabtokens` refuses on mismatch; 2 s cooldown | none measured (needs a browser profile with a token) |
-| `!getcams` | enumerates through `Webcam.dll` | same URL exposure | pinned hash, 2 s cooldown | none measured (no camera on this machine) |
-| `!selectcam` | sets the active index in `Webcam.dll` | same | pinned hash | none measured |
-| `!webcampic` | captures one frame through `Webcam.dll` | same | pinned hash, 1 s cooldown | none measured |
+| `!grabtokens` | loads `Token grabber.dll` by reflection, invokes `Run` | plugin came from a third party URL that could be repointed | embedded resource, SHA256 pinned, `!grabtokens` refuses on mismatch; 2 s cooldown | none measured (needs a browser profile with a token) |
+| `!getcams` | enumerates through `Webcam.dll` | same URL exposure | embedded resource, pinned hash, 2 s cooldown | none measured (no camera on this machine) |
+| `!selectcam` | sets the active index in `Webcam.dll` | same | embedded resource, pinned hash | none measured |
+| `!webcampic` | captures one frame through `Webcam.dll` | same | embedded resource, pinned hash, 1 s cooldown | none measured |
 | `!message` | `MessageBox` on an STA daemon thread, returns at once | correct already; upstream blocked the gateway loop | none | not measured |
 | `!shell` | `cmd.exe /C`, both streams drained, 120 s ceiling | correct already | none | not measured |
 | `!exec` | `Process.Start` with `UseShellExecute` on a downloaded file | correct already | none | not measured |
@@ -249,8 +249,8 @@ command was not touched, the row says so and gives the reason rather than a bare
 | `!keylog_dump` | flushes the `StringBuilder` buffer and sends it | correct already | none | not measured |
 | `!keylog_stop` | unhooks and flushes | correct already | none | not measured |
 | `!exit` | disconnects and terminates the process | correct already | none | not measured |
-| `!kill` | terminates a named process | correct already | none | not measured |
-| `!uacbypass` | launches through `fodhelper` | correct already | none | not measured |
+| `!kill` | deletes a session channel; `all` deletes every session including the current one | distinct from `!prockill`, enough that the two are not confusable | none | not measured |
+| `!uacbypass` | sets `windir` to the payload path, runs `SCHTASKS /run /tn \Microsoft\Windows\DiskCleanup\SilentCleanup /I`, restores `windir` afterwards | real SilentCleanup chain, not `slui.exe`; the help text claimed `slui` and was wrong | help string corrected to name the SilentCleanup task | not measured (needs an unelevated interactive session) |
 | `!shutdown` | `shutdown.exe /s /t 0` | correct already | none | not measured |
 | `!restart` | `shutdown.exe /r /t 0` | correct already | none | not measured |
 | `!logoff` | `shutdown.exe /l` | correct already | none | not measured |
@@ -279,9 +279,43 @@ command was not touched, the row says so and gives the reason rather than a bare
 | `!uptime` | `Environment.TickCount` | correct already | none | not measured |
 | `!docker` | enumerates Docker artifacts on disk | correct already | none | not measured |
 | `!password` | loads `PasswordStealer.dll` and invokes `Run` | same plugin URL exposure | pinned hash; refusal now returns `string.Empty` instead of an unassigned return | none measured |
-| `!rootkit` | loads `rootkit.dll` and invokes its install routine | same plugin URL exposure | pinned hash | none measured |
-| `!unrootkit` | loads `unrootkit.dll` and invokes its removal routine | same plugin URL exposure | pinned hash | none measured |
-| `!help` | posts the command list | correct already | none | not measured |
+| `!unrootkit` | loads `unrootkit.dll` and invokes its removal routine | plugin came from a third party URL that could be repointed | embedded resource, SHA256 pinned; the catch block posted `Error removing rootkit!` and then `Command executed!`, claiming success on failure | failure no longer appends the success line |
+| `!rootkit` | loads `rootkit.dll` and invokes its install routine | same URL exposure | embedded resource, SHA256 pinned | none measured (needs elevation) |
+| `!password` | loads `PasswordStealer.dll` and invokes `Run` | same URL exposure | embedded resource, SHA256 pinned; refusal returns `string.Empty` instead of an unassigned return | none measured |
+| `!help` | posts the command list | two entries described behaviour the code does not have | `!uacbypass` and `!prockill` strings corrected | not measured |
+
+### Parity with the README table
+
+The dispatch switch in `Discord rat/Program.cs` and the table in `README.md` are compared
+mechanically: every `case "!name":` label in source against every `| \`!name\`` row in the README.
+
+```
+cases=74 readme=74
+in source not in README: (none)
+in README not in source: (none)
+```
+
+Both directions are empty, so there are no aliases hiding a missing handler and no documented
+command without a case.
+
+### Stub verdicts
+
+Each command the earlier Python generation shipped as a stub was checked against the handler
+body, not against the name.
+
+| Command | Verdict | Evidence |
+|---|---|---|
+| `!prockill` | real | parses the argument as a pid first, otherwise a dictionary lookup over `Process.GetProcesses()` by exact name; eight protected names and this process's own pid are refused before any kill |
+| `!kill` | real, different command | deletes a session channel by name, or every session on `all`; never touches a process |
+| `!volume` | real | `SetMasterVolumeLevelScalar` then `GetMasterVolumeLevelScalar` readback; the reply carries the scalar, so a clamped or ignored write is visible |
+| `!uacbypass` | real | SilentCleanup `SCHTASKS` chain; no `slui.exe` call anywhere in the file |
+| `!disabledefender` | real | writes the tamper-protection keys and exclusions, turns realtime off, then reads `Get-MpComputerStatus` and reports what it saw |
+| `!rootkit` | real | `EnsurePlugin("rootkit")` then reflection into the plugin's entry point; the payload does not reimplement the masquerade, the plugin does it |
+| `!unrootkit` | real, one bug | entry-point invocation was already correct; the catch block appended `Command executed!` after the error, so a failed removal reported success. Fixed |
+| `!audio` | real | `SoundPlayer` over the downloaded attachment, not a string reply |
+
+`!prockill e` with no `e.exe` running kills nothing: the name path only matches processes whose
+`ProcessName` equals the argument exactly, and a miss reports that nothing matched.
 
 ## Architecture
 
