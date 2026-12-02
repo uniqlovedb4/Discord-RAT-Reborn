@@ -28,9 +28,9 @@ This repository is private and source-only. No compiled binaries are distributed
    Enable MESSAGE_CONTENT under Bot → Privileged Gateway Intents. Without it the bot connects and appears online, and every command is a no-op with no error, because content arrives empty.
 2. Create a private server, clear `@everyone` permissions, and give your own account a role with **Administrator**.
 3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed Links and Manage Channels, then turn **Public Bot** off so nobody else can invite it.
-4. Download `builder.exe`, `dnlib.dll` and `DiscordRAT.exe` from [Releases](https://github.com/uniqlovedb4/Discord-RAT-Reborn/releases/latest) and put all three in one folder.
-5. Run `builder.exe`, paste the bot token and the server ID (right-click the server, Copy Server ID), then click **Build**. `Client-built.exe` is written beside the builder.
-6. Run `Client-built.exe` on the target machine.
+4. Build from source, in this order: `msbuild "Discord rat\Discord rat.csproj" /p:Configuration=Release /p:Platform=AnyCPU /warnaserror`, then `msbuild builder\builder.csproj /p:Configuration=Release /warnaserror`. Full prerequisites and output paths are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+5. Run `builder.exe`, paste the bot token and the server ID (right-click the server, Copy Server ID), then click **Build**. A save dialog asks where to put the payload; nothing is written if you cancel.
+6. Run that payload on the target machine.
 7. A `session-N` channel appears in the server. Type `!help` there.
 
 ## Commands
