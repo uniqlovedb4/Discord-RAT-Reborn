@@ -1,5 +1,34 @@
 # AUDIT — Discord RAT Reborn
 
+## Plugin integrity
+
+Every plugin is embedded in the payload as a managed resource and checked against a pinned
+SHA256 before `Assembly.Load`. A mismatch is reported to the channel with expected and actual
+digests, and the plugin stays unloaded.
+
+| Plugin key | Filename | SHA256 | Size (bytes) | Embedded resource |
+|---|---|---|---|---|
+| `password` | `PasswordStealer.dll` | `AE8ABF10E555CEE9769ABEA0E2D3379B11BC6A817F75A0B6038D294FA3D6A136` | 54,272 | `Plugin.PasswordStealer` |
+| `rootkit` | `rootkit.dll` | `8FDAE5B4490183C9057A684F0AC2F82DD5C8911CB2F43A54FF47A9AD6E93952A` | 228,352 | `Plugin.rootkit` |
+| `unrootkit` | `unrootkit.dll` | `4350A69F2630214A7B079E41E3AC2D7C5759A622A0CD1227BA12EEE06D758D9A` | 3,478,016 | `Plugin.unrootkit` |
+| `webcam` | `Webcam.dll` | `965494B6B3574B5E7AFD2CDFDAF42813A3034A37F5309DAF5AFEE63401894DA2` | 39,936 | `Plugin.Webcam` |
+| `token` | `Token grabber.dll` | `A3CA8D72EDAF4FFB84A38E88A31F9E537D7D7B76F7CC7966583C7B4B4A811C74` | 2,901,504 | `Plugin.TokenGrabber` |
+
+Verify the guard is live: change one character in any hash, rebuild, run the command that
+loads that plugin. The channel receives
+`refused plugin \`<name>\`: hash mismatch, expected \`<hex>\` got \`<hex>\`` and the plugin never
+loads. Revert the character and rebuild.
+
+### Re-vendoring a plugin
+
+1. Drop the new DLL into `Discord rat/Resources/`.
+2. Run `python scripts/update_hashes.py`. It prints a `dll_hash_holder` body and the size of
+   each file; it does not edit source.
+3. Paste the printed entries into `dll_hash_holder` in `Discord rat/Program.cs`.
+4. Rebuild. If the resource name changed, update `dll_resource_holder` and the
+   `<LogicalName>` in `Discord rat/Discord rat.csproj` together.
+5. Update the table above with the new digests and sizes.
+
 ## Rename
 
 Project renamed from "Discord RAT by uniq" to "Discord RAT Reborn". No code changes in this
