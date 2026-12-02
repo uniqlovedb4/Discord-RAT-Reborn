@@ -1,4 +1,20 @@
+# Build output
 bin/
 obj/
+dist/
+build/
+*.pdb
+*.zip
+
+# Binaries are never committed. Vendored plugin DLLs under
+# "Discord rat/Resources/" and the dnlib reference under
+# "Discord rat/packages/" are the only tracked DLLs.
+*.exe
+*.dll
+!Discord rat/Resources/*.dll
+!Discord rat/packages/**/*.dll
+
+# IDE and tooling noise
 *.user
 *.suo
+.vs/

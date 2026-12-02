@@ -4,6 +4,8 @@ A remote administration tool for Windows written in C#, controlled through a pri
 
 This is the maintained fork of [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0). The original has not been updated since 2022; Reborn ships a fixed gateway with `RESUME` and fatal close code handling, vendored plugins pinned by SHA256, owner-only access control, rate-limit safety, and 74 commands including the port scanner and screen streaming that upstream never had.
 
+This repository is private and source-only. No compiled binaries are distributed from this repository. Build from source with Visual Studio 2019 or `msbuild`; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Features
 
 - Remote shell with a 120 second ceiling, plus direct URL execution
