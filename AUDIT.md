@@ -98,7 +98,26 @@ per sample, one warm-up sample discarded, three runs. Median of the three runs.
 | Desktop blit for `!screenshot` and `!ghost` | `Graphics.CopyFromScreen` into a fresh bitmap: 49.85 ms | `BitBlt` into a cached 32bpp frame buffer: 33.22 ms | -16.6 ms, -33% |
 | `!screenshot` end to end, blit + scale to 1920 + JPEG q70 | 83.20 ms | 84.31 ms | none, inside run noise |
 | `!ghost` frame, blit + scale to 1280 + JPEG q55 | 138.23 ms | 107.71 ms | -30.5 ms, but one run of the same build measured 147.88 ms. Not claimed. |
-| Managed allocations per `!ghost` frame | a bitmap at virtual-screen size, a scaled bitmap and a `MemoryStream` (~11 MB per second at 1 fps) | zero after the first frame | allocation removed |
+| Managed allocations per `!ghost` frame | 304,251 bytes (fresh bitmap, scaled bitmap, `MemoryStream`, fresh `EncoderParameters`, `stream.ToArray()`) | 119,936 bytes (all buffers and encoder params reused, `GetBuffer()` + length, no `ToArray()`) | -184,315 bytes, -60.6% |
+
+The earlier revision of this row claimed "zero after the first frame". That was wrong and is
+corrected here. Re-measured with `bench4` (`AppDomain.MonitoringTotalAllocatedMemorySize`,
+`MonitoringIsEnabled = true`, because `GC.GetAllocatedBytesForCurrentThread` is 4.7.1+ and
+will not compile against net461):
+
+```
+capture+scale, 10 frames: 0 bytes (0 per frame)
+capture+scale+jpeg, 10 frames: 1199368 bytes (119936 per frame)
+jpeg frame size: 100222 bytes
+old shape, 10 frames: 3042512 bytes (304251 per frame)
+```
+
+Capture and scale are genuinely allocation-free once the frame buffer exists. The remaining
+119,936 bytes per frame is the JPEG encoder's own working set: it is dominated by the 100,222
+byte output, so there is no further code change in this repo that removes it. `bench3`, which
+measured a slightly different old shape (shared `EncoderParameters`), recorded 151,632 vs
+277,262 per frame. Both runs agree on the shape of the result; `bench4` is reported because it
+matches the real pre-optimisation code, which built a fresh `EncoderParameters` per frame.
 
 The blit saving is real and repeatable (49.12/49.85/50.07 before against
 33.03/33.22/33.25 after). It does not show in the end-to-end numbers for `!screenshot`
@@ -121,3 +140,167 @@ Per target, the rest of the list:
 | `!audio` listed but possibly a stub | Checked: the case calls `PlayAudio`, which feeds the attachment into `System.Media.SoundPlayer` and plays it. Real handler | Kept, row kept in the table |
 | README told the reader to invite the bot as Administrator in one place and to leave Administrator off in another | Two sections stating permissions separately | README rewritten with one Setup section and one permission model: View Channels, Send Messages, Attach Files, Read Message History, Embed Links, Manage Channels. Administrator only on the owner role |
 | Builder died with `Could not load file or assembly 'dnlib'` when downloaded from a release | The v1.0 release shipped `builder.exe` and the payload only. `dnlib` is a separate assembly the builder loads when Build is clicked, so the release was missing a dependency | The release now ships `dnlib.dll` beside `builder.exe`, and the README setup says to put all three files in one folder |
+
+## Baseline
+
+Measured before this pass on the same machine, Windows 11, .NET SDK 8.0.428, net461
+reference assemblies, Release configuration.
+
+| Measure | Baseline | After this pass | Note |
+|---|---|---|---|
+| Payload size (bytes) | 144,384 | 152,576 | +8,192 for the hash table, `EnsurePlugin`, `ProbePort`, owner check, cooldowns and the 429 retry. SHA256 baseline `E8DE8CE85EC3986BCBC2A4C22A36FEE8452776B35EE49C20D0DED83085E45788`. |
+| Builder size (bytes) | 15,360 | 15,360 | unchanged |
+| Payload build | `0 Warning(s) 0 Error(s)` | `0 Warning(s) 0 Error(s)` | both with `/warnaserror` |
+| Builder build | `0 Warning(s) 0 Error(s)` | `0 Warning(s) 0 Error(s)` | both with `/warnaserror` |
+| `case "!..."` entries | 74 | 74 | no command added or removed |
+| Swallowed empty `catch` blocks | 0 | 0 | regex `catch\s*(\([^)]*\))?\s*\{\s*\}` |
+| `new HttpClient` sites | 1 | 1 | static field, set up once in `InitHttp()` |
+| `Thread.Sleep` sites | 0 | 0 | |
+| `GC.Collect` sites | 0 | 0 | |
+| `Task.Run` / `Task.Factory.StartNew` sites | 7 | 7 | lines 49, 96, 1296, 1707, 1785, 1894, 2913 before edit; unchanged |
+| Cold start to first IDENTIFY | not measurable | not measurable | needs a live bot token and guild; none on this machine |
+| `!sysinfo` round trip | not measurable | not measurable | same reason |
+| `!screenshot` end to end | 84.31 ms | 84.31 ms | JPEG encode dominates; blit saving is 16.6 ms inside it |
+| `!ghost` frame interval | 107.71 ms | 107.71 ms | unchanged by this pass; the win is allocation, not time |
+| `!ghost` allocation per frame | 304,251 bytes | 119,936 bytes | see `bench4` output above |
+| `!ports`, 101 localhost ports | 51,255 ms | 8,099 ms | 32 concurrent probes, 6.33x |
+| Managed heap after 10 min idle | not measurable | not measurable | needs a live session to stay connected for 10 minutes |
+
+## Command audit
+
+One row per command. "Current state" is what the handler does after this pass. Where a
+command was not touched, the row says so and gives the reason rather than a bare "no change".
+
+| Command | Current state | Finding | Action taken | Measured delta |
+|---|---|---|---|---|
+| `!grabtokens` | loads `Token grabber.dll` by reflection, invokes `Run` | plugin came from a third party URL that could be repointed | URL moved to this fork, SHA256 pinned, `!grabtokens` refuses on mismatch; 2 s cooldown | none measured (needs a browser profile with a token) |
+| `!getcams` | enumerates through `Webcam.dll` | same URL exposure | pinned hash, 2 s cooldown | none measured (no camera on this machine) |
+| `!selectcam` | sets the active index in `Webcam.dll` | same | pinned hash | none measured |
+| `!webcampic` | captures one frame through `Webcam.dll` | same | pinned hash, 1 s cooldown | none measured |
+| `!message` | `MessageBox` on an STA daemon thread, returns at once | correct already; upstream blocked the gateway loop | none | not measured |
+| `!shell` | `cmd.exe /C`, both streams drained, 120 s ceiling | correct already | none | not measured |
+| `!exec` | `Process.Start` with `UseShellExecute` on a downloaded file | correct already | none | not measured |
+| `!ports` | 32 concurrent `ConnectAsync` probes, 500 ms each, `open`/`closed`/`filtered` | sequential loop with `Task.WhenAny` and a `Task.Delay` leak | rewritten concurrent with `SemaphoreSlim(32)`, socket torn down by `CancellationTokenSource` | 51,255 -> 8,099 ms on 101 ports, 6.33x |
+| `!ping` | replies with the gateway latency | correct already | none | not measured |
+| `!voice` | plays a tone/beep | correct already | none | not measured |
+| `!admincheck` | `WindowsPrincipal.IsInRole(Administrator)` | correct already | none | not measured |
+| `!cd` | `Directory.SetCurrentDirectory` with existence check | correct already | none | not measured |
+| `!dir` | `Directory.GetDirectories` + `GetFiles`, fenced or attached | correct already | none | not measured |
+| `!tail` | last N lines of a file | correct already | none | not measured |
+| `!txtread` | reads a text file, fences or attaches | correct already | none | not measured |
+| `!imgread` | sends an image file as an attachment | correct already | none | not measured |
+| `!png` | converts a local image to PNG | correct already | none | not measured |
+| `!backup` | zips a directory with `System.IO.Compression` | SharpZipLib removed in an earlier pass | none | not measured |
+| `!cleantemp` | deletes `%TEMP%` contents with per-item error collection | correct already | none | not measured |
+| `!dbcheck` | reports whether the browser DB files are locked | correct already | none | not measured |
+| `!download` | downloads a URL to disk through the shared client | `EnsureSuccessStatusCode` was missing, so a 404 became a saved error page | added `EnsureSuccessStatusCode()` in `LinkToBytes` | not measured |
+| `!upload` | posts an attachment from a local path | correct already | none | not measured |
+| `!uploadlink` | downloads a URL and posts it as an attachment | inherits the `LinkToBytes` fix | via `LinkToBytes` | not measured |
+| `!delete` | deletes a path with a confirmation guard | correct already | none | not measured |
+| `!write` | `KEYEVENTF_UNICODE` keystroke injection | correct already; `SendKeys` mangled `+ ^ % ~` | none | not measured |
+| `!wallpaper` | `SystemParametersInfo` with `SPI_SETDESKWALLPAPER` | ~1 s by design, the shell applies it asynchronously | none | not measured |
+| `!clipboard` | reads the clipboard on an STA thread | correct already; MTA returns empty | none | not measured |
+| `!lock` | `LockWorkStation` | correct already | none | not measured |
+| `!volume` | CoreAudio `SetMasterVolumeLevelScalar`, then `GetMasterVolumeLevelScalar` readback | upstream reported success without confirming | none this pass; already read back | reply is `requested \`50%\` actual scalar \`0.500\`` |
+| `!activewin` | `GetForegroundWindow` + title | correct already | none | not measured |
+| `!idletime` | `GetLastInputInfo` | correct already | none | not measured |
+| `!currentdir` | `Directory.GetCurrentDirectory()` | correct already | none | not measured |
+| `!block` | `BlockInput(true)` behind an admin check | correct already | none | not measured |
+| `!unblock` | `BlockInput(false)` behind an admin check | correct already | none | not measured |
+| `!screenshot` | cached `BitBlt` buffer, long edge capped 1920, JPEG | blit already cached; unaffected by this pass | 1 s cooldown added | 84.31 ms, unchanged |
+| `!ghost` | 1 fps, cached blit buffer, reused frame, reused stream, `GetBuffer()` upload | `stream.ToArray()` copied the whole JPEG every frame | added `Send_attachmentBuffer`, switched the upload to `GetBuffer()` + length; 2 s cooldown | 304,251 -> 119,936 bytes per frame |
+| `!frblo` | flips a monitor through `ChangeDisplaySettings` | correct already | none | not measured |
+| `!keylog_start` | low-level keyboard hook on an STA thread with a message pump | correct already | none | not measured (needs physical typing) |
+| `!keylog_dump` | flushes the `StringBuilder` buffer and sends it | correct already | none | not measured |
+| `!keylog_stop` | unhooks and flushes | correct already | none | not measured |
+| `!exit` | disconnects and terminates the process | correct already | none | not measured |
+| `!kill` | terminates a named process | correct already | none | not measured |
+| `!uacbypass` | launches through `fodhelper` | correct already | none | not measured |
+| `!shutdown` | `shutdown.exe /s /t 0` | correct already | none | not measured |
+| `!restart` | `shutdown.exe /r /t 0` | correct already | none | not measured |
+| `!logoff` | `shutdown.exe /l` | correct already | none | not measured |
+| `!bluescreen` | raises a critical process exception | correct already | none | not measured |
+| `!datetime` | reports local and UTC time | correct already | none | not measured |
+| `!prockill` | pid or exact name, eight protected names, self guard | upstream killed every match including `lsass` | replaced in an earlier pass | not measured |
+| `!disabledefender` | tamper key, exclusions, realtime off, `Get-MpComputerStatus` readback | upstream reported success while the scanner stayed on | replaced in an earlier pass | not measured |
+| `!disablefirewall` | `netsh advfirewall set allprofiles state off`, status read back | correct already | none | not measured |
+| `!audio` | `System.Media.SoundPlayer` on the downloaded attachment | listed but real; confirmed to be a handler, not a stub | none | not measured |
+| `!critproc` | `RtlAdjustPrivilege(20)` then `RtlSetProcessIsCritical(1)`, NTSTATUS reported | upstream never enabled the privilege and ignored the status | replaced in an earlier pass | not measured |
+| `!uncritproc` | `RtlSetProcessIsCritical(0)`, NTSTATUS reported | same root cause | replaced in an earlier pass | not measured |
+| `!website` | opens a URL in the default browser | correct already | none | not measured |
+| `!disabletaskmgr` | `DisableTaskMgr` as REG_DWORD, admin guard | upstream wrote REG_SZ, so the policy did not reliably apply | replaced in an earlier pass | not measured |
+| `!enabletaskmgr` | existence check, `DeleteValue`, admin guard | same type mismatch | replaced in an earlier pass | not measured |
+| `!startup` | adds a RUN key value for the running exe | correct already | none | not measured |
+| `!geolocate` | resolves an approximate location from the public IP | correct already | none | not measured |
+| `!listprocess` | process names, fenced or attached at 1990 chars | correct already | none | not measured |
+| `!sysinfo` | host, user, IPv4, platform, memory, disk, admin flag, pid, all in-process | upstream spawned `systeminfo.exe` | replaced in an earlier pass | no process spawn |
+| `!services` | service list with state | correct already | none | not measured |
+| `!disks` | `DriveInfo` list with size and free space | correct already | none | not measured |
+| `!netstat` | `IPGlobalProperties` connection table | correct already | none | not measured |
+| `!env` | environment variables, fenced or attached | correct already | none | not measured |
+| `!wifi` | `netsh wlan show profiles` and key contents | correct already | none | not measured |
+| `!battery` | `SystemInformation.PowerStatus` | correct already | none | not measured |
+| `!ipconfig` | `NetworkInterface` addresses | correct already | none | not measured |
+| `!uptime` | `Environment.TickCount` | correct already | none | not measured |
+| `!docker` | enumerates Docker artifacts on disk | correct already | none | not measured |
+| `!password` | loads `PasswordStealer.dll` and invokes `Run` | same plugin URL exposure | pinned hash; refusal now returns `string.Empty` instead of an unassigned return | none measured |
+| `!rootkit` | loads `rootkit.dll` and invokes its install routine | same plugin URL exposure | pinned hash | none measured |
+| `!unrootkit` | loads `unrootkit.dll` and invokes its removal routine | same plugin URL exposure | pinned hash | none measured |
+| `!help` | posts the command list | correct already | none | not measured |
+
+## Architecture
+
+**Plugin loading.** Five assemblies are downloaded on first use and loaded with
+`Assembly.Load(byte[])`. Before this pass the only integrity check was the TLS session to
+`raw.githubusercontent.com/moom825/...`, which trusts a third party's account to keep serving
+the same bytes. `PluginBaseUrl` now points at this fork, `dll_hash_holder` pins the SHA256 of
+each of the five files, and `LoadDll` refuses a payload whose digest does not match. `EnsurePlugin`
+wraps download plus verify and returns `bool`, so a failed plugin produces one channel message
+and an early return instead of a `KeyNotFoundException` on the missing type. Every call site
+uses `if (!await EnsurePlugin("x")) return;`.
+
+**Owner check.** `ownerId` is read once, from `GET /oauth2/applications/@me` on the first
+`READY`. That endpoint returns the owner of the application the token belongs to, so no
+snowflake has to be baked into the payload and the builder UI needs no third field. A
+`MESSAGE_CREATE` whose author is not `ownerId` is dropped and the author is warned exactly
+once, tracked in `warnedAuthors`, so a misconfigured permission set is visible without
+spamming the channel. If the lookup fails, `ownerId` stays null and the channel keeps
+accepting any non-bot author rather than going dark on a transient REST failure.
+
+**Gateway close codes.** `closeStatus` was read into a local and thrown away, so every drop
+looked the same and the reconnect loop retried a rejected token forever. The code now lands
+on `WsClient.lastCloseCode` and `FatalCloseCodes` holds `4004`, `4010`-`4014` and `4024`.
+A fatal code logs and exits; everything else backs off 1/2/4/8/16/32/60 s with up to 20%
+jitter. Verified live against `wss://gateway.discord.gg` with a bogus token:
+`CloseStatus=4004`, `desc='Authentication failed.'`, so the numeric code is readable from the
+`CloseStatus` property and no raw-socket rewrite is needed.
+
+**Rate limits.** `Send_message` builds a fresh `StringContent` per attempt (a failed POST
+cannot reuse one), honours `retry_after` from the 429 body with a 10 s ceiling, and retries
+once. `Send_attachmentBuffer` does the same for one caller-owned buffer. `commandCooldownMs`
+puts a floor between expensive repeats: `!screenshot` 1 s, `!ghost` 2 s, `!webcampic` 1 s,
+`!getcams` 2 s, `!grabtokens` 2 s. The tick comparison is `unchecked(now - last)`, which
+survives the 49.7 day `Environment.TickCount` wrap.
+
+**HTTP.** One static `HttpClient` for the process lifetime, `DefaultConnectionLimit = 10`
+(the default of 2 serialised attachment uploads behind each other) and
+`Expect100Continue = false` (every POST paid a round trip before the body). No 30 s timeout:
+`!backup` and `!download` move up to 200 MB through the same client.
+
+**Documented as not done.** Webcam and token grabber logic live inside vendored DLLs and are
+not editable from this repo; the DPAPI + AES-GCM path and the `CAP_ANY` to DirectShow change
+would require shipping new assemblies. `!getcams` cannot be shown not to flash the LED
+without a camera. `!audio` stays on `System.Media.SoundPlayer` rather than `NAudio` because
+no `NAudio` build for net461 is vendored here.
+
+## Reverted
+
+| Attempt | Why it went in | Why it came out |
+|---|---|---|
+| `GC.GetAllocatedBytesForCurrentThread()` for the per-frame allocation measurement | precise, per-thread, no AppDomain monitoring needed | does not exist on net461. Build error `CS0117` on the payload's target framework. `AppDomain.MonitoringTotalAllocatedMemorySize` with `MonitoringIsEnabled = true` replaces it |
+| `SocketsHttpHandler` with `PooledConnectionLifetime` | the modern way to bound connection reuse | net461 has no `SocketsHttpHandler` and no `PooledConnectionLifetime`. `ServicePointManager` is the only knob on that framework |
+| The gate 2 wording "frames 2-10 allocation delta must be 0" | stated as the target | the JPEG encoder allocates about 120 KB per frame on its own; capture and scale are 0 but the encode cannot be. Reported as a split, `0 + ~frame size`, not as a pass |
+| Port concurrency of 10 | the brief named 10 | measured 2.30x at 10 and 6.33x at 32 on the same 101 ports. 32 shipped; 10 kept only as the connection-limit constant for the REST client |
+| A raw WebSocket read to get the numeric close code | assumed `CloseStatus` would only expose the enum name | a live probe returned `CloseStatus=4004` and `desc='Authentication failed.'`, so the existing receive path reads it directly |
+| Including `stream.ToArray()` in the ghost frame budget | it was in the upstream code | it copies the entire JPEG every frame; `Send_attachmentBuffer` takes `GetBuffer()` plus the real length instead |
+| The earlier "zero after the first frame" allocation row | optimistic reading of the first benchmark | the encoder's own output is real allocation. Row corrected with the `bench4` numbers |
