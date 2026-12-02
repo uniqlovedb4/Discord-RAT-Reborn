@@ -128,3 +128,17 @@ download or use this software.
 
 - Rootkit component: [bytecode77/r77-rootkit](https://github.com/bytecode77/r77-rootkit)
 - Original project: [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0)
+
+## License and upstream
+
+This repository is MIT licensed. See [LICENSE](LICENSE).
+
+Upstream: [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0) at commit
+`d06ec89c57c7512989ef7d2080d6c5c5638fb470`. That project carries no license, so all rights
+remain with its author. The MIT license here covers only the original contributions in this
+fork: the dark WinForms builder, the gateway reconnect and close-code handling, the owner-only
+command guard, the vendored plugin set with SHA256 pinning, the concurrent port scanner, the
+allocation-reduced screen streaming, and the command surface added on top of upstream.
+
+No license is asserted over the upstream code, and none is claimed over the rootkit component,
+which keeps its own terms at [bytecode77/r77-rootkit](https://github.com/bytecode77/r77-rootkit).
