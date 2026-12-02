@@ -1248,14 +1248,11 @@ namespace Discord_rat
             }
         }
         /// <summary>
-        /// Loads a plugin only when its bytes match the hash embedded for that plugin. The
-        /// first mismatch is reported to the channel and the plugin stays unloaded, so a
-        /// tampered download degrades to a visible error instead of silent in-process code.
-        /// </summary>
-        /// <summary>
         /// Reads one embedded plugin, verifies its SHA256 and loads it. Returns false when the
         /// resource is missing from the build or the digest does not match, so callers answer
         /// with a message instead of throwing a KeyNotFoundException on the missing type.
+        /// The first mismatch is reported to the channel and the plugin stays unloaded, so a
+        /// tampered build degrades to a visible error instead of silent in-process code.
         /// </summary>
         public static async Task<bool> EnsurePlugin(string name)
         {
