@@ -24,6 +24,8 @@ This repository is private and source-only. No compiled binaries are distributed
 ## Setup
 
 1. Create an application and bot at the [Discord Developer Portal](https://discord.com/developers/applications). Reset the token and enable the **Message Content** intent.
+
+   Enable MESSAGE_CONTENT under Bot → Privileged Gateway Intents. Without it the bot connects and appears online, and every command is a no-op with no error, because content arrives empty.
 2. Create a private server, clear `@everyone` permissions, and give your own account a role with **Administrator**.
 3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed Links and Manage Channels, then turn **Public Bot** off so nobody else can invite it.
 4. Download `builder.exe`, `dnlib.dll` and `DiscordRAT.exe` from [Releases](https://github.com/uniqlovedb4/Discord-RAT-Reborn/releases/latest) and put all three in one folder.
