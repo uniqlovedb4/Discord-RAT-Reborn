@@ -1,4 +1,4 @@
-﻿
+
 namespace builder
 {
     partial class Form1
@@ -35,6 +35,7 @@ namespace builder
             this.label2 = new System.Windows.Forms.Label();
             this.textBox2 = new System.Windows.Forms.TextBox();
             this.statusLabel = new System.Windows.Forms.Label();
+            this.outputLabel = new System.Windows.Forms.Label();
             this.button1 = new System.Windows.Forms.Button();
             this.SuspendLayout();
             // 
@@ -108,6 +109,17 @@ namespace builder
             this.statusLabel.TabIndex = 5;
             this.statusLabel.Text = "Ready";
             // 
+            // outputLabel
+            // 
+            this.outputLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this.outputLabel.AutoEllipsis = true;
+            this.outputLabel.ForeColor = System.Drawing.Color.FromArgb(140, 140, 150);
+            this.outputLabel.Location = new System.Drawing.Point(20, 200);
+            this.outputLabel.Name = "outputLabel";
+            this.outputLabel.Size = new System.Drawing.Size(480, 18);
+            this.outputLabel.TabIndex = 7;
+            this.outputLabel.Text = "";
+            // 
             // button1
             // 
             this.button1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
@@ -133,6 +145,7 @@ namespace builder
             this.BackColor = System.Drawing.Color.FromArgb(18, 18, 22);
             this.ClientSize = new System.Drawing.Size(520, 280);
             this.Controls.Add(this.button1);
+            this.Controls.Add(this.outputLabel);
             this.Controls.Add(this.statusLabel);
             this.Controls.Add(this.textBox2);
             this.Controls.Add(this.label2);
@@ -157,6 +170,7 @@ namespace builder
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.TextBox textBox2;
         private System.Windows.Forms.Label statusLabel;
+        private System.Windows.Forms.Label outputLabel;
         private System.Windows.Forms.Button button1;
     }
 }

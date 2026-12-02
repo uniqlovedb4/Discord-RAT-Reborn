@@ -84,12 +84,29 @@ namespace builder
                 return;
             }
 
-            string outPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OutputName);
+            string outPath;
+            using (SaveFileDialog dialog = new SaveFileDialog())
+            {
+                dialog.Title = "Save payload";
+                dialog.Filter = "Executable (*.exe)|*.exe";
+                dialog.FileName = OutputName;
+                dialog.DefaultExt = "exe";
+                dialog.AddExtension = true;
+                dialog.OverwritePrompt = true;
+                // the operator picks the destination; cancel writes nothing at all
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    SetStatus("Build cancelled.", Neutral);
+                    return;
+                }
+                outPath = dialog.FileName;
+            }
             SetBuilding(true);
             SetStatus("Building...", Neutral);
             try
             {
                 await Task.Run(delegate { Patch(stub, outPath, token, guild); });
+                outputLabel.Text = outPath;
                 SetStatus("Done. " + outPath, Success);
             }
             catch (Exception error)
