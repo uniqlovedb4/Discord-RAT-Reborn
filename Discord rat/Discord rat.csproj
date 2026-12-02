@@ -61,5 +61,22 @@
   <ItemGroup>
     <None Include="App.config" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\PasswordStealer.dll">
+      <LogicalName>Plugin.PasswordStealer</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\rootkit.dll">
+      <LogicalName>Plugin.rootkit</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\unrootkit.dll">
+      <LogicalName>Plugin.unrootkit</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Webcam.dll">
+      <LogicalName>Plugin.Webcam</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Token grabber.dll">
+      <LogicalName>Plugin.TokenGrabber</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
