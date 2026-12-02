@@ -278,7 +278,6 @@ command was not touched, the row says so and gives the reason rather than a bare
 | `!ipconfig` | `NetworkInterface` addresses | correct already | none | not measured |
 | `!uptime` | `Environment.TickCount` | correct already | none | not measured |
 | `!docker` | enumerates Docker artifacts on disk | correct already | none | not measured |
-| `!password` | loads `PasswordStealer.dll` and invokes `Run` | same plugin URL exposure | pinned hash; refusal now returns `string.Empty` instead of an unassigned return | none measured |
 | `!unrootkit` | loads `unrootkit.dll` and invokes its removal routine | plugin came from a third party URL that could be repointed | embedded resource, SHA256 pinned; the catch block posted `Error removing rootkit!` and then `Command executed!`, claiming success on failure | failure no longer appends the success line |
 | `!rootkit` | loads `rootkit.dll` and invokes its install routine | same URL exposure | embedded resource, SHA256 pinned | none measured (needs elevation) |
 | `!password` | loads `PasswordStealer.dll` and invokes `Run` | same URL exposure | embedded resource, SHA256 pinned; refusal returns `string.Empty` instead of an unassigned return | none measured |
