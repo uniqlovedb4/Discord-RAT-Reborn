@@ -8,12 +8,12 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
 
 | Item | Value |
 |---|---|
-| Machine | HP EliteBook 840 G6, BIOS serial `5CG0111MZG`, Intel i5-8365U |
+| Machine | HP EliteBook 840 G6, Intel i5-8365U |
 | Hypervisor present | `False` (bare metal, the correct box for the anti-VM gate) |
 | Elevated | No for the pass that ran |
 | Payload build | .NET Framework 4.6.1, Release, `/warnaserror`, 8 of 10 VM checks (no local `cl.exe`, so `CPUID_NATIVE` was not defined) |
-| Bot | `Kyomi` (id `1577403754750419037`) |
-| Guild | `Kyomi's Home` (`1577404391718260898`) |
+| Bot | `Kyomi` (id `<bot application id>`) |
+| Guild | the private test guild |
 | Commands in dispatch | 74 |
 
 ## What was actually run
@@ -22,9 +22,9 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
 |---|---|---|
 | Payload builds | pass | `dotnet build ... /warnaserror` → 0 warnings, 0 errors |
 | Payload connects to the gateway | pass | `READY` for `Kyomi`, then `GUILD_CREATE` for `Kyomi's Home` with two channels |
-| Payload creates its session channel | pass | `CHANNEL_CREATE` for `session-1`, id `1578365457021403221` |
-| Payload resolves the application owner | pass | log line `owner 1505278797380059226` |
-| Payload posts its session header | pass | `MESSAGE_CREATE` with `@here New session opened session-1 ... User: Yucef ... IP: 160.179.93.165 ... Admin: False` |
+| Payload creates its session channel | pass | `CHANNEL_CREATE` for `session-1`, id `session-1` channel id |
+| Payload resolves the application owner | pass | log line `owner <owner id>` |
+| Payload posts its session header | pass | `MESSAGE_CREATE` with `@here New session opened session-1 ... User: <operator> ... IP: <public ip> ... Admin: False` |
 | Intent A/B probe | pass | IDENTIFY `32767` → `MESSAGE_CREATE` delivered with empty content; IDENTIFY `33281` → the same marker delivered with all 41 characters |
 | Anti-VM gate on bare metal | pass | `IsVirtualized=False`, `PrimaryHits` empty, `tests/AntiVmTests` exit 0 |
 | Builder patch path | pass | `Patch` invoked through reflection twice (override on and off), both wrote a 6,861,312-byte payload |
@@ -47,7 +47,7 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
    ```
    set DISCORD_TOKEN=<bot token>
    set DISCORD_USER_TOKEN=<owner user token>
-   set GUILD_ID=1577404391718260898
+   set GUILD_ID=<guild id>
    ```
 
 3. Start the payload, then run:
