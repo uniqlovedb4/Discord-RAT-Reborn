@@ -118,6 +118,7 @@ namespace CommandVerifier
                 new CommandSpec { Name = "!activewin", Payload = "!activewin" },
                 new CommandSpec { Name = "!idletime", Payload = "!idletime" },
                 new CommandSpec { Name = "!currentdir", Payload = "!currentdir", Proof = ProofKind.Contains, ExpectContains = "{fixtures}" },
+                new CommandSpec { Name = "!lock", Payload = "!lock", Interactive = true, Proof = ProofKind.SideEffectOnly, Note = "locks the console; own run" },
                 new CommandSpec { Name = "!block", Payload = "!block", Interactive = true, AdminOnly = true },
                 new CommandSpec { Name = "!unblock", Payload = "!unblock", Interactive = true, AdminOnly = true },
                 new CommandSpec { Name = "!screenshot", Payload = "!screenshot", Proof = ProofKind.PngAttachment, TimeoutMs = 120000 },
