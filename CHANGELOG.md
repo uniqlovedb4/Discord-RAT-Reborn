@@ -95,10 +95,11 @@ builder; both projects are versioned together.
 
 ### Known limits
 
-- The 74-command live pass, the elevated pass and the anti-VM VM cases did not complete. The owner
-  user token returned `401: Unauthorized` on every call after the first probe, so the verifier
-  could not post a single command. No `PASS` is claimed for any command that was not observed;
-  `docs/LIVE-VERIFICATION.md` lists them.
+- The 74-command live pass did not complete: `!sysinfo` passed in bot-token mode
+  (`RAT_VERIFY=1`), and the operator aborted the remaining 73 commands to protect the bare-metal
+  host. The elevated pass and the anti-VM VM cases were not run either. No `PASS` is claimed for
+  any command that was not observed; `docs/LIVE-VERIFICATION.md` lists them and records the seven
+  destructive commands skipped on purpose.
 - The two CPUID checks were not exercised locally: no C++ toolset on the build box, so the local
   build ran Option B.
 

@@ -1,8 +1,10 @@
 # Live verification — v1.3.0
 
-Status: **incomplete**. This file records exactly what was observed on a real bot and a real
-machine, and what was not. No row is marked PASS unless the bot produced the response that the
-`proof` column describes.
+Status: **1 command passed (bot-token mode), 73 commands skipped (operator aborted to protect
+bare-metal host).**
+
+This file records exactly what was observed on a real bot and a real machine, and what was not. No
+row is marked PASS unless the bot produced the response that the `proof` column describes.
 
 ## Environment
 
@@ -15,6 +17,7 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
 | Bot | `Kyomi` (id `<bot application id>`) |
 | Guild | the private test guild |
 | Commands in dispatch | 74 |
+| Verifier mode | bot token, `RAT_VERIFY=1` injected into the child by `--launch` |
 
 ## What was actually run
 
@@ -29,35 +32,71 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
 | Anti-VM gate on bare metal | pass | `IsVirtualized=False`, `PrimaryHits` empty, `tests/AntiVmTests` exit 0 |
 | Builder patch path | pass | `Patch` invoked through reflection twice (override on and off), both wrote a 6,861,312-byte payload |
 | Verifier builds | pass | `dotnet build tests\CommandVerifier\CommandVerifier.csproj` → 0 warnings, 0 errors |
+| `RAT_VERIFY` child injection | pass | `launched payload pid=<pid> RAT_VERIFY(child)=1 RAT_VERIFY(parent)=1` |
+| `!sysinfo` (bot-token mode) | pass | reply `**System** / host `DESKTOP-QJB8GCP` user `Yucef` / cpu `8 cores` ram `62%` disk `62%` / admin `False` pid `<pid>``, and the pid in the reply equals the launched payload pid |
+| Verifier ignores its own posts | pass | the bot echo is consumed by message id, so the captured reply is the payload's output, not the command |
+
+## Command tally
+
+| Commands | Count | Result |
+|---|---|---|
+| `!sysinfo` | 1 | PASS, bot-token mode, pid cross-matched to the launched payload |
+| Everything else | 73 | SKIP — the operator aborted the pass |
+
+The abort was deliberate. The host is the operator's bare-metal laptop, and the remaining plan
+included commands that end the machine session, delete files, weaken the security posture, or load
+a kernel component. Running them would have cost more than the verification was worth, so the pass
+was stopped after the first proven command.
+
+## Destructive commands skipped for safety
+
+These were skipped on purpose, not because of a defect:
+
+| Command | Consequence on a bare-metal host | Why skipped |
+|---|---|---|
+| `!bluescreen` | Bug check through `NtRaiseHardError`; unsaved work in every application is lost | Could destroy in-flight work on the operator's own laptop |
+| `!shutdown` | Powers the host off immediately | Ends the session and the test environment |
+| `!restart` | Reboots the host immediately | Same, plus the payload is not started again automatically |
+| `!logoff` | Ends the operator's Windows session | Kills every open application without saving |
+| `!disabledefender` | Clears Defender exclusions, turns real-time monitoring off, reads the state | Left the operator's machine less protected than before the test |
+| `!rootkit` | Loads and starts the kernel rootkit DLL; the masquerade survives a rebuild | Kernel component on a machine that is not a throwaway VM |
+| `!cleantemp` | Deletes every file directly inside `%TEMP%` | Other running applications keep live files there |
+
+The full terminal and interactive sets — `!kill`, `!exit`, `!shutdown`, `!restart`, `!logoff`,
+`!bluescreen`, `!lock`, `!block`, `!unblock` — are excluded from the main pass by set in
+`Commands.cs`, not by name, so an aborted run cannot silently drift into them.
 
 ## What was not run, and why
 
 | Step | Reason |
 |---|---|
-| 74-command live pass | The owner user token returned `401: Unauthorized` on every call after the first probe (`/users/@me` had worked minutes earlier with the same value). The payload accepts commands only from the application owner's account, so with no valid user token the verifier cannot post a single command. Posting with the bot token is dropped by design: the gate rejects any bot author. |
-| Elevated pass (`!rootkit`, `!disabledefender`, `!uacbypass`) | Depends on the same live pass, and the session was not elevated |
-| Anti-VM cases 1, 2, 4, 5 (VMware, VirtualBox, override) | No virtual machine is available on this box. VMware Workstation is installed but no guest image exists. |
+| Remaining 73 commands | Operator aborted to protect the bare-metal host; the destructive set above was the deciding factor |
+| Elevated pass (`!rootkit`, `!disabledefender`, `!uacbypass`) | The session was not elevated, and the commands change or weaken the host |
+| Anti-VM cases 1, 2, 4, 5 (VMware, VirtualBox, override) | No virtual machine is available on this box. VMware Workstation is installed but no guest image exists |
 | `netstat` evidence for the silent-exit path | Same reason: the gate cannot be made to fire on this hardware |
 
 ## How to finish the pass
 
-1. Obtain a fresh owner user token (Discord revokes a token when the account session ends).
-2. Export three values in the same shell:
+1. Use a disposable VM or a machine you are willing to reboot; set `RAT_ALLOW_VM=1` in that
+   guest, or build with the builder's **Allow VM (testing only)** box.
+2. Export the values in the same shell:
 
    ```
    set DISCORD_TOKEN=<bot token>
-   set DISCORD_USER_TOKEN=<owner user token>
    set GUILD_ID=<guild id>
+   set RAT_VERIFY=1
    ```
 
-3. Start the payload, then run:
+3. Start the payload through the verifier so the environment is inherited:
 
    ```
-   tests\CommandVerifier\bin\Release\CommandVerifier.exe --out unelevated.json
+   CommandVerifier.exe --launch <payload.exe> --out unelevated.json
    ```
 
-4. Re-run elevated from an administrator shell into `elevated.json`.
-5. Terminal commands, each in its own run, never in the main pass:
+4. Re-run from an administrator shell into `elevated.json` for `!rootkit`, `!unrootkit`,
+   `!disabledefender` and `!uacbypass`.
+5. Terminal commands, each in its own run, never in the main pass, and only on the throwaway
+   target:
 
    ```
    CommandVerifier.exe --only "!kill session" --out kill.json
@@ -66,8 +105,7 @@ machine, and what was not. No row is marked PASS unless the bot produced the res
 
    `!shutdown`, `!restart`, `!logoff` and `!bluescreen` end the machine or the session and are
    listed in `Commands.Terminal`; run them only when a reboot is acceptable.
-
 6. Run the anti-VM cases in `AUDIT.md` § Anti-VM tests and keep the `netstat` output.
 
-`.gitignore` does not exclude `*.json`, so write the reports outside the repository or delete
-them before committing. They contain no token, but they do contain the machine name.
+`.gitignore` does not exclude `*.json`, so write the reports outside the repository or delete them
+before committing. They contain no token, but they do contain the machine name.
