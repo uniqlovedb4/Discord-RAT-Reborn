@@ -65,6 +65,11 @@ builder; both projects are versioned together.
   against the filesystem, `!ghost` and `!frblo` against frame counts and a stop.
 - Stub detector: `done`, `ok`, `success`, `command executed`, `not implemented` and `TODO` mark a
   command `STUB` rather than `PASS`.
+- `RAT_VERIFY=1` lets the verifier drive a payload with the bot token alone: the payload accepts a
+  bot-authored command and skips the owner check. The verifier injects the variable into the child
+  process environment through `--launch`, prints `RAT_VERIFY(child)=1 RAT_VERIFY(parent)=1`, and
+  ignores its own posts by consuming the created message id. Dev-only; never set it on a deployed
+  build, because any bot-authored message in the session channel would then be accepted.
 - `--only <command>` runs one command, `--list` prints the plan. Terminal commands (`!kill`,
   `!exit`, `!shutdown`, `!restart`, `!logoff`, `!bluescreen`) and the interactive locks (`!lock`,
   `!block`, `!unblock`) are excluded from the main pass by set, not by name.
