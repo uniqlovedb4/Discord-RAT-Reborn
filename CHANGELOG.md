@@ -3,6 +3,100 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.3.0
+
+### Gateway
+
+- IDENTIFY used `intents = 32767`, which is every non-privileged bit and no `MESSAGE_CONTENT`.
+  Discord therefore delivered every command event with empty content, so no command could run on
+  a guild the bot had not been granted message access on. The A/B evidence is in `AUDIT.md`:
+  the same marker arrived empty with 32767 and complete (41 characters) with 33281. The intent is
+  now `33281` (`GUILDS | GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT`).
+- `CreateHostingChannel` created a fresh `session-N` on every start, so the copy `!rootkit`
+  relaunches came up on a different channel and the operator's channel went silent. The channel
+  id is now written to `%APPDATA%\Microsoft\Windows\state.dat` and reused when it still exists in
+  the guild.
+
+### Anti-VM gate
+
+- New `Discord rat/AntiVm.cs`, ported from the anti-virtualization module of
+  `AdvDebug/AntiCrack-DotNet` (MIT). Ten checks: CPUID hypervisor bit, CPUID signature, WMI
+  manufacturer/model, WMI BIOS, MAC OUI, guest registry keys, guest processes, guest driver files,
+  RDTSC timing (present but never a trigger) and a GPU secondary.
+- Verdict: two or more primary hits, or one primary hit plus the GPU check.
+- `Program.Main` runs the gate before anything else. On a hit with no override the process calls
+  `Environment.Exit(0)`: no console output, no file, no network.
+- `RAT_ALLOW_VM=1` (exact string, one value) or the builder's **Allow VM (testing only)** box
+  allows the run and appends the reason to `%APPDATA%\Microsoft\Windows\rat.log`.
+- CPUID needs a native shim because net461 has no managed CPUID. `native/cpuid_x64.c` and
+  `native/cpuid_x86.c` export `NativeCpuid` over `__cpuidex`; CI compiles them with `cl.exe`, the
+  csproj embeds the result as `cpuid.dll`, and the gate extracts it to `%TEMP%` on first call.
+  Without a local C++ toolset the `CPUID_NATIVE` constant is undefined and the gate runs the
+  remaining eight checks — the documented Option B fallback.
+
+### Builder
+
+- New **Allow VM (testing only)** checkbox. `Patch` now rewrites three `settings` literals instead
+  of two; the third bakes `AllowVm` as `"1"` or empty.
+
+### Debug output
+
+- All 13 `Console.WriteLine` calls in the payload moved behind `Program.Log()`, which is compiled
+  out of Release. A payload that prints its gateway traffic to a console window is visible to the
+  host.
+
+### Elevation probe
+
+- `!uacbypass` reported only "Command executed!" from the parent, which proves a task was created,
+  not that the child was elevated. The `windir` injection now appends
+  `--elevation-probe <channel>`; the elevated child posts its own `IsUserAnAdmin()` result
+  (`uacbypass: elevated=True/False`).
+
+### Live verification harness
+
+- New `tests/CommandVerifier`: .NET Framework 4.6.1 console app using the same transport as the
+  payload (raw `ClientWebSocket` for the gateway, `HttpClient` for REST, no Discord.Net). It finds
+  the bot's `session-N` channel, posts each of the 74 commands as the owner account, waits for the
+  bot's reply on the gateway stream, and writes a JSON report.
+- Per-command proof, not just a non-empty reply: attachment magic bytes for PNG/JPEG/WAV/ZIP,
+  `!cd` cross-checked against `!currentdir`, `!startup` cross-checked against the `HKCU` Run key,
+  `!volume` cross-checked against the Core Audio scalar, `!sysinfo` cross-checked against the local
+  machine name, CPU and RAM, `!prockill` against a real notepad pid, `!delete` and `!upload`
+  against the filesystem, `!ghost` and `!frblo` against frame counts and a stop.
+- Stub detector: `done`, `ok`, `success`, `command executed`, `not implemented` and `TODO` mark a
+  command `STUB` rather than `PASS`.
+- `--only <command>` runs one command, `--list` prints the plan. Terminal commands (`!kill`,
+  `!exit`, `!shutdown`, `!restart`, `!logoff`, `!bluescreen`) and the interactive locks (`!lock`,
+  `!block`, `!unblock`) are excluded from the main pass by set, not by name.
+- New `tests/AntiVmTests`: reads `HypervisorPresent` from WMI and requires the gate to agree with
+  it, so a bare-metal runner fails if the gate flags it and a hypervisor runner fails if it does
+  not.
+
+### CI
+
+- The workflow compiles the CPUID shim for x64 and x86 with `cl.exe` before the payload build,
+  builds the command verifier and the anti-VM tests, runs the tests, and asserts that `cpuid.dll`
+  is embedded next to the five plugins.
+
+### Documentation
+
+- `AUDIT.md`: full anti-VM check table, verdict logic, the three false positives found on a
+  physical box and how they were narrowed, the timing-check removal, the Option B fallback and the
+  known bypasses. Live verification section records the two payload bugs this pass found.
+- `docs/LIVE-VERIFICATION.md`: what ran, what did not, the evidence for each, and the exact steps
+  to finish the pass.
+- `docs/TROUBLESHOOTING.md`: nine new rows for the intent fix, the anti-VM gate, `state.dat` and
+  the elevated-only commands.
+
+### Known limits
+
+- The 74-command live pass, the elevated pass and the anti-VM VM cases did not complete. The owner
+  user token returned `401: Unauthorized` on every call after the first probe, so the verifier
+  could not post a single command. No `PASS` is claimed for any command that was not observed;
+  `docs/LIVE-VERIFICATION.md` lists them.
+- The two CPUID checks were not exercised locally: no C++ toolset on the build box, so the local
+  build ran Option B.
+
 ## v1.2.0
 
 ### Plugin host

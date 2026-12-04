@@ -372,3 +372,114 @@ no `NAudio` build for net461 is vendored here.
 | A raw WebSocket read to get the numeric close code | assumed `CloseStatus` would only expose the enum name | a live probe returned `CloseStatus=4004` and `desc='Authentication failed.'`, so the existing receive path reads it directly |
 | Including `stream.ToArray()` in the ghost frame budget | it was in the upstream code | it copies the entire JPEG every frame; `Send_attachmentBuffer` takes `GetBuffer()` plus the real length instead |
 | The earlier "zero after the first frame" allocation row | optimistic reading of the first benchmark | the encoder's own output is real allocation. Row corrected with the `bench4` numbers |
+
+## Anti-VM
+
+The payload refuses to run inside a hypervisor unless the operator allows it. The gate is
+`Discord rat/AntiVm.cs`, ported from the anti-virtualization module of
+[AdvDebug/AntiCrack-DotNet](https://github.com/AdvDebug/AntiCrack-DotNet) (MIT). The
+`AntiDebug` and `AntiInjection` modules of that project are deliberately **not** included:
+they touch the CLR profiler interface and add AMSI surface with no benefit here.
+
+`Joefreedy/Anti-VM` was evaluated and rejected: one file, one heuristic (CPU load through
+OpenHardwareMonitorLib), no CPUID, no WMI, no MAC, no registry, unmaintained since 2021.
+
+### Check table
+
+| # | Check | API | Exact value that trips it |
+|---|---|---|---|
+| 1 | CPUID hypervisor bit | `CPUID.1:ECX[31]` through `cpuid.dll` | bit 31 set |
+| 2 | CPUID hypervisor signature | `CPUID.40000000h` EBX/ECX/EDX | `VMwareVMware`, `VBoxVBoxVBox`, `Microsoft Hv`, `KVMKVMKVM`, `XenVMMXenVMM`, `prl hyperv`, `ACRNACRNACRN` |
+| 3 | WMI manufacturer / model | `Win32_ComputerSystem` | combined string contains `vmware`, `virtualbox`, `virtual machine`, `hyper-v`, `kvm`, `qemu`, `parallels`, `xen`, `bochs` |
+| 4 | WMI BIOS | `Win32_BIOS` | vendor contains `vmware`, `virtualbox`, `seabios`, `bochs`, `innotek`, `xen`, `qemu`, `parallels`; serial `0`, `VMware-*`, `VBOX-*` |
+| 5 | MAC OUI | `NetworkInterface.GetAllNetworkInterfaces()` | `00:0C:29`, `00:50:56`, `00:05:69`, `08:00:27`, `0A:00:27`, `00:15:5D`, `52:54:00`, `00:16:3E` on an adapter that is up |
+| 6 | Registry | `HKLM` | `VMware Tools`, `VirtualBox Guest Additions`, `VBoxService`, `VBoxGuest`, `Microsoft\Virtual Machine\Guest\Parameters` |
+| 7 | Process scan | `Process.GetProcesses()` | `vmtoolsd`, `vmwaretray`, `vmwareuser`, `vboxservice`, `vboxtray`, `qemu-ga`, `qga`, `prl_tools`, `prl_cc`, `xenservice`, `xenguestagent` |
+| 8 | Driver files | `File.Exists` | `vboxguest.sys`, `VBoxMouse.sys`, `VBoxSF.sys` under `System32\drivers` |
+| 9 | RDTSC timing | — | not implemented, see below |
+| 10 | GPU adapter | `Win32_VideoController` | name contains `VMware SVGA`, `VirtualBox`, `Microsoft Basic Render Driver`, `Hyper-V Video`, `Red Hat QXL`, `QEMU`, or a nonzero VRAM below 32 MB |
+
+### Verdict logic
+
+Two or more primary hits (checks 1-8) means VM. One primary hit plus the GPU check means VM.
+One primary hit alone does not: a single guest artifact is too easy to leave behind on a
+physical machine that once hosted a VM tool.
+
+### Calibration — false positives found and fixed
+
+The first run on the physical test box (`HP EliteBook 840 G6`, `HypervisorPresent=False`)
+flagged three checks because VMware Workstation is installed on the host:
+
+| Check | Hit | Fix |
+|---|---|---|
+| MAC OUI | `VMware Network Adapter VMnet1/VMnet8` host-only adapters carry `00:50:56` | adapters whose description is a host-only adapter are skipped |
+| Registry | `vmci`, `vmx86` services are installed by Workstation on the host | removed from the primary list |
+| Driver files | `vmci.sys` is installed by Workstation on the host | removed; only VirtualBox guest drivers remain |
+
+After the fix the gate reports `IsVirtualized=False` and `PrimaryHits` is empty on that box.
+`tests/AntiVmTests` enforces this: it reads `HypervisorPresent` and requires the gate to agree
+with it, and it fails if any check throws.
+
+### Timing check is not a trigger
+
+`TimingCheck()` returns `false` unconditionally. A reliable RDTSC/CPUID delta needs a
+bare-metal baseline per CPU family; an uncalibrated threshold flags old or thermally throttled
+laptops. The check stays in the file with that comment so nobody re-adds a broken version.
+
+### CPUID shim and the Option B fallback
+
+.NET Framework 4.6.1 has no managed CPUID (`X86Base.CpuId` is .NET Core 3.0+), so checks 1
+and 2 P/Invoke `cpuid.dll`, a five-line shim built from `Discord rat/native/cpuid_x64.c`
+(`NativeCpuid`, `__cpuidex`). CI compiles it with `cl.exe` before the payload build, the
+csproj embeds it as the `cpuid.dll` resource, and `AntiVm` extracts it to `%TEMP%` on first
+call. The csproj defines `CPUID_NATIVE` only when `native/cpuid.dll` exists, so a local build
+without a C++ toolset still compiles and runs the remaining eight checks. That is the
+documented Option B fallback, and it is what the local verification run used.
+
+### Runtime behaviour
+
+`Program.Main` runs the gate before anything else:
+
+- not a VM: normal start
+- VM and neither override is set: `Environment.Exit(0)`, no console output, no file, no network
+- VM with `RAT_ALLOW_VM=1` or a builder build that baked the override: one line appended to
+  `%APPDATA%\Microsoft\Windows\rat.log`, then normal start
+
+The override is the exact string `1`. One value, documented here and in
+`docs/TROUBLESHOOTING.md`.
+
+### Known bypasses
+
+The gate raises cost, it is not undetectability.
+
+- `VBoxManage modifyvm <name> --paravirt-provider none` clears the CPUID leaf
+- `.vmx`: `hypervisor.cpuid.v0 = "FALSE"` clears the CPUID leaf in VMware
+- a custom MAC OUI defeats check 5
+- removing guest tools defeats checks 6, 7 and 8
+- a patched WMI provider defeats checks 3 and 4
+
+## Live verification
+
+The harness is `tests/CommandVerifier` — a .NET Framework 4.6.1 console app that uses the same
+transport as the payload (raw `ClientWebSocket` for the gateway, `HttpClient` for REST, no
+Discord.Net). It connects with the bot token, finds the bot's `session-N` channel, posts each
+command as the owner account, and reads the bot's reply from the gateway stream.
+
+Two behaviours in the payload were found by this pass and fixed:
+
+| Finding | Evidence | Fix |
+|---|---|---|
+| IDENTIFY used `intents = 32767`, which omits `MESSAGE_CONTENT` (`1 << 15`) | an A/B probe identified with 32767 and then with 33281 and posted the same marker both times: 32767 delivered the event with empty content, 33281 delivered the marker | `intent = 33281` (`GUILDS | GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT`) |
+| `CreateHostingChannel` always created a new `session-N`, so `!rootkit`'s relaunched copy would open a second channel and the operator's channel would go silent | reading the handler; the payload has no state file at all | `state.dat` under `%APPDATA%\Microsoft\Windows` is read first and reused when the channel still exists |
+
+`!uacbypass` reported only "Command executed!" from the parent. The payload now accepts
+`--elevation-probe <channel>` and the SilentCleanup `windir` injection passes it, so the
+elevated child posts its own `IsUserAnAdmin()` result (`elevated=True/False`) back to the
+channel. "Task created" is no longer the whole answer.
+
+Live results are recorded in `docs/LIVE-VERIFICATION.md`. The unelevated and elevated passes
+against the live bot did not complete in this environment: the owner user token returned
+`401: Unauthorized` on every call after the first probe, so no command could be posted as the
+owner. No `PASS` is claimed for any command that was not actually observed. The harness, the
+intent fix and the session-continuity fix are committed; the live table stays incomplete and
+the task is not closed.

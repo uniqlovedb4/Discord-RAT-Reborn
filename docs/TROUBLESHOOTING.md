@@ -32,6 +32,19 @@ Symptom → cause → fix. Four categories: build, gateway and auth, plugins, pe
 | Payload stops reconnecting after a restart | Fatal close code reached | Check `4004`. A rejected token never retries. |
 | Commands work, replies missing | Bot lacks Send Messages in the channel | Check channel-level overrides, not just the role |
 | `401 Unauthorized` in logs | Token whitespace from copy-paste | Paste the token again; the builder trims, but an embedded newline in the middle is not trimmed |
+| Bot connects, `MESSAGE_CONTENT` is enabled in the portal, every command is still silent | Before v1.3.0 the payload identified with `intents = 32767`, which omits the privileged `MESSAGE_CONTENT` bit, so Discord delivered empty content | Rebuild from v1.3.0 source (`intent = 33281`). The A/B evidence is in `AUDIT.md` under Live verification |
+
+## Anti-VM
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Payload exits immediately, no window, no Discord connection, no log | The gate detected a hypervisor: `Environment.Exit(0)` with no output by design | Run on bare metal, or set `RAT_ALLOW_VM=1` for a test build, or tick **Allow VM (testing only)** in the builder |
+| Running in a VM and it still exits with `RAT_ALLOW_VM=1` | The variable was set for a different process or user | Set it in the same session that starts the payload: `set RAT_ALLOW_VM=1` before launching it |
+| Need to know why the gate fired | The reason is only written when the override allows the run | Check `%APPDATA%\Microsoft\Windows\rat.log`; the line names every check that hit |
+| Physical machine flagged as a VM | A VM tool's host components are installed (VMware Workstation host-only adapters, `vmci.sys`) | Fixed in v1.3.0 for the known cases. Report the exact string from `rat.log`; the check list is in `AUDIT.md` |
+| `!volume` rejected or no effect | No default render endpoint | Expected: the handler needs an active audio device. `tests/CommandVerifier` reports it as `SKIP: no audio endpoint` |
+| `!rootkit` / `!disabledefender` / `!uacbypass` answers "You dont have admin!" | Payload is not elevated | Start the payload from an elevated context; the verifier reports these as `SKIP: not elevated` |
+| `!rootkit` leaves the operator's channel silent | Before v1.3.0 every start created a new `session-N` | v1.3.0 stores the channel in `%APPDATA%\Microsoft\Windows\state.dat` and reuses it; delete that file to force a fresh channel |
 
 ## Plugins
 
