@@ -34,6 +34,7 @@ namespace builder
             this.checkBox1 = new System.Windows.Forms.CheckBox();
             this.label2 = new System.Windows.Forms.Label();
             this.textBox2 = new System.Windows.Forms.TextBox();
+            this.chkBypassVm = new System.Windows.Forms.CheckBox();
             this.statusLabel = new System.Windows.Forms.Label();
             this.outputLabel = new System.Windows.Forms.Label();
             this.button1 = new System.Windows.Forms.Button();
@@ -98,6 +99,18 @@ namespace builder
             this.textBox2.TabIndex = 4;
             this.textBox2.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.textBox2_KeyPress);
             // 
+            // chkBypassVm
+            // 
+            this.chkBypassVm.AutoSize = true;
+            this.chkBypassVm.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.chkBypassVm.ForeColor = System.Drawing.Color.FromArgb(160, 160, 176);
+            this.chkBypassVm.Location = new System.Drawing.Point(20, 152);
+            this.chkBypassVm.Name = "chkBypassVm";
+            this.chkBypassVm.Size = new System.Drawing.Size(240, 17);
+            this.chkBypassVm.TabIndex = 5;
+            this.chkBypassVm.Text = "Allow VM (testing only)";
+            this.chkBypassVm.UseVisualStyleBackColor = true;
+            // 
             // statusLabel
             // 
             this.statusLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
@@ -147,6 +160,7 @@ namespace builder
             this.Controls.Add(this.button1);
             this.Controls.Add(this.outputLabel);
             this.Controls.Add(this.statusLabel);
+            this.Controls.Add(this.chkBypassVm);
             this.Controls.Add(this.textBox2);
             this.Controls.Add(this.label2);
             this.Controls.Add(this.checkBox1);
@@ -169,6 +183,7 @@ namespace builder
         private System.Windows.Forms.CheckBox checkBox1;
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.TextBox textBox2;
+        private System.Windows.Forms.CheckBox chkBypassVm;
         private System.Windows.Forms.Label statusLabel;
         private System.Windows.Forms.Label outputLabel;
         private System.Windows.Forms.Button button1;

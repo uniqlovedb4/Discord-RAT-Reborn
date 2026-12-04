@@ -105,7 +105,7 @@ namespace builder
             SetStatus("Building...", Neutral);
             try
             {
-                await Task.Run(delegate { Patch(stub, outPath, token, guild); });
+                await Task.Run(delegate { Patch(stub, outPath, token, guild, chkBypassVm.Checked); });
                 outputLabel.Text = outPath;
                 SetStatus("Done. " + outPath, Success);
             }
@@ -128,6 +128,7 @@ namespace builder
             textBox1.ReadOnly = active;
             textBox2.ReadOnly = active;
             checkBox1.Enabled = !active;
+            chkBypassVm.Enabled = !active;
         }
 
         /// <summary>
@@ -160,11 +161,12 @@ namespace builder
         }
 
         /// <summary>
-        /// Rewrites the two <c>ldstr</c> operands in <c>settings</c>. Setting them by index
+        /// Rewrites the three <c>ldstr</c> operands in <c>settings</c>. Setting them by index
         /// breaks if the compiler ever reorders the field initialisers, so the literals are
-        /// located by opcode instead.
+        /// located by opcode instead. The third literal is <c>AllowVm</c>: "1" when the
+        /// operator ticked "Allow VM", empty otherwise.
         /// </summary>
-        private static void Patch(string stub, string outPath, string token, string guild)
+        private static void Patch(string stub, string outPath, string token, string guild, bool allowVm)
         {
             AssemblyDef assembly = AssemblyDef.Load(stub);
             TypeDef settings = FindSettingsType(assembly);
@@ -185,12 +187,13 @@ namespace builder
                     literals.Add(instruction);
                 }
             }
-            if (literals.Count < 2)
+            if (literals.Count < 3)
             {
-                throw new InvalidOperationException("Stub settings type does not hold two string literals.");
+                throw new InvalidOperationException("Stub settings type does not hold three string literals.");
             }
             literals[0].Operand = token;
             literals[1].Operand = guild;
+            literals[2].Operand = allowVm ? "1" : string.Empty;
             assembly.Write(outPath);
         }
 
