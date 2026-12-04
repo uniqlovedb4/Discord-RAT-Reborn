@@ -27,6 +27,31 @@ jobs:
           Write-Output "msbuild=$msbuild"
           "path=$msbuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
+      - name: Compile CPUID shim
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vsPath) { throw "no C++ toolset on the runner" }
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          $source = Resolve-Path 'Discord rat\native\cpuid_x64.c'
+          $x86 = Resolve-Path 'Discord rat\native\cpuid_x86.c'
+
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments '-arch=x64' -OutVariable _
+          Push-Location 'Discord rat\native'
+          cl /nologo /LD /O2 /W4 /Fe:cpuid.dll $source
+          if ($LASTEXITCODE -ne 0) { throw "x64 cpuid.dll failed" }
+          Pop-Location
+
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments '-arch=x86' -OutVariable _
+          Push-Location 'Discord rat\native'
+          cl /nologo /LD /O2 /W4 /Fe:cpuid_x86.dll $x86
+          if ($LASTEXITCODE -ne 0) { throw "x86 cpuid.dll failed" }
+          Pop-Location
+
+          if (-not (Test-Path 'Discord rat\native\cpuid.dll')) { throw "cpuid.dll not produced" }
+          Write-Output "cpuid.dll bytes: $((Get-Item 'Discord rat\native\cpuid.dll').Length)"
+
       - name: Build payload
         shell: pwsh
         run: |
@@ -45,6 +70,26 @@ jobs:
             /warnaserror `
             /verbosity:minimal
 
+      - name: Build command verifier
+        shell: pwsh
+        run: |
+          & "${{ steps.msbuild.outputs.path }}" "tests\CommandVerifier\CommandVerifier.csproj" `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /warnaserror `
+            /verbosity:minimal
+
+      - name: Run anti-VM gate tests
+        shell: pwsh
+        run: |
+          & "${{ steps.msbuild.outputs.path }}" "tests\AntiVmTests\AntiVmTests.csproj" `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /warnaserror `
+            /verbosity:minimal
+          & 'tests\AntiVmTests\bin\Release\AntiVmTests.exe'
+          if ($LASTEXITCODE -ne 0) { throw "anti-VM gate reported a mismatch on this runner" }
+
       - name: Verify embedded plugins
         shell: pwsh
         run: |
@@ -53,7 +98,8 @@ jobs:
             'Plugin.rootkit',
             'Plugin.unrootkit',
             'Plugin.Webcam',
-            'Plugin.TokenGrabber'
+            'Plugin.TokenGrabber',
+            'cpuid.dll'
           )
           $assembly = [System.Reflection.Assembly]::LoadFile((Resolve-Path 'Discord rat\bin\Release\DiscordRAT.exe'))
           $actual = $assembly.GetManifestResourceNames()
