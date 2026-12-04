@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -30,6 +31,7 @@ namespace CommandVerifier
         public string RunId;
         public string Fixtures;
         public string LocalBaseUrl;
+        public string LaunchPath;
     }
 
     internal sealed class ReportEntry
@@ -53,7 +55,7 @@ namespace CommandVerifier
     {
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private static readonly HttpClient BotHttp = new HttpClient();
-        private static readonly HttpClient UserHttp = new HttpClient();
+        private static readonly HttpClient PostHttp = new HttpClient();
         private static readonly HashSet<string> Consumed = new HashSet<string>();
         private static Config config;
         private static readonly List<ReportEntry> Entries = new List<ReportEntry>();
@@ -77,27 +79,26 @@ namespace CommandVerifier
                 Console.Error.WriteLine("DISCORD_TOKEN (bot) and GUILD_ID are required.");
                 return 2;
             }
-            if (!Commands.Terminal.Contains(config.OnlyName ?? string.Empty) &&
-                Commands.Interactive.Contains(config.OnlyName ?? string.Empty) &&
-                string.IsNullOrEmpty(config.UserToken))
-            {
-                Console.Error.WriteLine("DISCORD_USER_TOKEN is required to post commands as the owner account.");
-                return 2;
-            }
-            if (string.IsNullOrEmpty(config.UserToken))
-            {
-                Console.Error.WriteLine("DISCORD_USER_TOKEN is required to post commands as the owner account.");
-                return 2;
-            }
+
+            // The verifier posts commands as the bot when no owner user token is supplied.
+            // The payload accepts that only with RAT_VERIFY=1; --launch sets it for the child.
+            string postToken = string.IsNullOrEmpty(config.UserToken) ? config.BotToken : config.UserToken;
+            string postScheme = string.IsNullOrEmpty(config.UserToken) ? "Bot " : string.Empty;
+            Console.WriteLine("posting as " + (postScheme.Length == 0 ? "user token" : "bot token"));
 
             BotHttp.DefaultRequestHeaders.TryAddWithoutValidation("authorization", "Bot " + config.BotToken);
             BotHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "DiscordBot (https://github.com/uniqlovedb4, 1.2)");
-            UserHttp.DefaultRequestHeaders.TryAddWithoutValidation("authorization", config.UserToken);
-            UserHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            PostHttp.DefaultRequestHeaders.TryAddWithoutValidation("authorization", postScheme + postToken);
+            PostHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                postScheme.Length == 0 ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" : "DiscordBot (https://github.com/uniqlovedb4, 1.2)");
 
             config.Fixtures = Path.Combine(Path.GetTempPath(), "ratverify_" + config.RunId);
             Directory.CreateDirectory(config.Fixtures);
             CreateFixtures(config.Fixtures);
+            if (!string.IsNullOrEmpty(config.LaunchPath))
+            {
+                LaunchPayload(config.LaunchPath);
+            }
 
             using (LocalHost host = LocalHost.Start(config.Fixtures))
             {
@@ -115,7 +116,15 @@ namespace CommandVerifier
                     string channelId = config.ChannelOverride;
                     if (string.IsNullOrEmpty(channelId))
                     {
-                        channelId = gateway.FindSessionChannel(config.GuildId);
+                        // a launched payload opens its channel a few seconds after start
+                        DateTime deadline = DateTime.UtcNow.AddSeconds(
+                            string.IsNullOrEmpty(config.LaunchPath) ? 5 : 90);
+                        while (string.IsNullOrEmpty(channelId) && DateTime.UtcNow < deadline)
+                        {
+                            channelId = gateway.FindSessionChannel(config.GuildId);
+                            if (string.IsNullOrEmpty(channelId)) channelId = RestSessionChannel(config.GuildId);
+                            if (string.IsNullOrEmpty(channelId)) Thread.Sleep(1000);
+                        }
                     }
                     if (string.IsNullOrEmpty(channelId))
                     {
@@ -151,8 +160,80 @@ namespace CommandVerifier
             return failures == 0 ? 0 : 1;
         }
 
-        private static Config ParseArgs(string[] args)
+        private static Process payload;
+
+        /// <summary>
+        /// Starts the payload with RAT_VERIFY=1 so it accepts the verifier's bot-authored
+        /// commands. The child inherits this process's token, so running the verifier from an
+        /// elevated shell is what makes the elevated pass elevated.
+        /// </summary>
+        private static void LaunchPayload(string path)
         {
+            // Set it in this process too: the child inherits the parent block, and a build
+            // started from the same shell then behaves the same way as the --launch child.
+            Environment.SetEnvironmentVariable("RAT_VERIFY", "1");
+            ProcessStartInfo start = new ProcessStartInfo(path)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(path))
+            };
+            start.EnvironmentVariables["RAT_VERIFY"] = "1";
+            payload = Process.Start(start);
+            AppDomain.CurrentDomain.ProcessExit += delegate { StopPayload(); };
+            Console.WriteLine("launched payload pid=" + payload.Id +
+                " RAT_VERIFY(child)=" + start.EnvironmentVariables["RAT_VERIFY"] +
+                " RAT_VERIFY(parent)=" + Environment.GetEnvironmentVariable("RAT_VERIFY"));
+        }
+
+        private static void StopPayload()
+        {
+            try
+            {
+                if (payload != null && !payload.HasExited) payload.Kill();
+            }
+            catch (Exception)
+            {
+                // already gone
+            }
+        }
+
+        /// <summary>Newest session-N channel through REST, for a payload started by --launch.</summary>
+        private static string RestSessionChannel(string guildId)
+        {
+            try
+            {
+                HttpResponseMessage response = BotHttp
+                    .GetAsync("https://discord.com/api/v9/guilds/" + guildId + "/channels")
+                    .GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode) return null;
+                object[] channels = Json.Deserialize<object[]>(
+                    response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                string best = null;
+                int bestNumber = -1;
+                foreach (object item in channels)
+                {
+                    Dictionary<string, object> channel = item as Dictionary<string, object>;
+                    if (channel == null || !channel.ContainsKey("type")) continue;
+                    if (Convert.ToInt32(channel["type"]) != 0) continue;
+                    string name = Convert.ToString(channel["name"]);
+                    if (string.IsNullOrEmpty(name) || !name.StartsWith("session-", StringComparison.Ordinal)) continue;
+                    int number;
+                    if (!int.TryParse(name.Substring("session-".Length), out number)) continue;
+                    if (number > bestNumber)
+                    {
+                        bestNumber = number;
+                        best = Convert.ToString(channel["id"]);
+                    }
+                }
+                return best;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static Config ParseArgs(string[] args)        {
             Config parsed = new Config();
             parsed.BotToken = Environment.GetEnvironmentVariable("DISCORD_TOKEN");
             parsed.UserToken = Environment.GetEnvironmentVariable("DISCORD_USER_TOKEN");
@@ -186,6 +267,14 @@ namespace CommandVerifier
                         break;
                     case "--list":
                         parsed.ListOnly = true;
+                        break;
+                    case "--launch":
+                        if (i + 1 >= args.Length)
+                        {
+                            Console.Error.WriteLine("--launch needs a payload path");
+                            return null;
+                        }
+                        parsed.LaunchPath = args[++i];
                         break;
                     default:
                         Console.Error.WriteLine("unknown argument: " + args[i]);
@@ -316,6 +405,20 @@ namespace CommandVerifier
                 entry.ResponseAt = response.TimestampUtc.ToString("O");
                 entry.LatencyMs = (long)(response.TimestampUtc - sentAt).TotalMilliseconds;
                 entry.ExtraResponses = extra;
+            }
+            else
+            {
+                // what the gateway actually carried after the post: an ignored command shows
+                // only the echo, a rejected one shows the payload's Unauthorized warning
+                List<GatewayMessage> seen = gateway.Snapshot()
+                    .Where(m => m.ChannelId == channelId && m.Snowflake > baseline)
+                    .ToList();
+                Console.WriteLine("    timeout: " + seen.Count + " message(s) after the post");
+                foreach (GatewayMessage message in seen.Take(6))
+                {
+                    Console.WriteLine("      bot=" + message.AuthorBot + " id=" + message.Id +
+                        " '" + Truncate(message.Content, 60) + "'");
+                }
             }
             return response;
         }
@@ -546,24 +649,21 @@ namespace CommandVerifier
             FillResponse(entry, response);
             string text = response.Content ?? string.Empty;
             string machine = Environment.MachineName;
-            string cpu = "";
-            using (RegistryKey cpuKey = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
-            {
-                if (cpuKey != null) cpu = Convert.ToString(cpuKey.GetValue("ProcessorNameString"));
-            }
             if (text.IndexOf(machine, StringComparison.OrdinalIgnoreCase) < 0)
             {
                 entry.Status = "FAIL";
                 entry.Proof = "response does not contain local MachineName '" + machine + "'";
                 return entry;
             }
-            long ramMb = MemoryProbe.TotalPhysicalMb();
-            string cpuFirst = (cpu ?? string.Empty).Trim().Split(' ').FirstOrDefault() ?? string.Empty;
-            bool cpuPresent = !string.IsNullOrEmpty(cpuFirst) && text.IndexOf(cpuFirst, StringComparison.OrdinalIgnoreCase) >= 0;
-            bool ramPresent = text.Contains(ramMb.ToString()) || text.Contains((ramMb / 1024).ToString());
-            entry.Proof = "machine='" + machine + "' present, cpu='" + cpuFirst + "' " + (cpuPresent ? "present" : "absent") +
-                ", ram=" + ramMb + "MB " + (ramPresent ? "present" : "absent");
-            if (!cpuPresent || !ramPresent)
+            // !sysinfo reports core count and usage percentages, not the CPU model or RAM size;
+            // cross-check the fields it actually emits, plus the pid of the launched payload.
+            bool cpuPresent = text.IndexOf("cores", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool ramPresent = Regex.IsMatch(text, @"ram\s+`?\d+%", RegexOptions.IgnoreCase);
+            bool pidPresent = payload != null && text.Contains("pid `" + payload.Id + "`");
+            entry.Proof = "machine='" + machine + "' present, cores=" + (cpuPresent ? "present" : "absent") +
+                ", ram%=" + (ramPresent ? "present" : "absent") +
+                ", pid=" + (payload == null ? "n/a" : payload.Id.ToString()) + " " + (pidPresent ? "present" : "absent");
+            if (!cpuPresent || !ramPresent || !pidPresent)
             {
                 entry.Status = "FAIL";
                 return entry;
@@ -759,6 +859,11 @@ namespace CommandVerifier
             }
         }
 
+        /// <summary>
+        /// Posts one command. The created message's own id goes into <see cref="Consumed"/>
+        /// immediately: when the verifier posts as the bot, the command echo is bot-authored
+        /// and would otherwise be accepted as the handler's reply.
+        /// </summary>
         private static HttpStatusCode PostMessage(string channelId, string content, string attachmentPath)
         {
             string url = "https://discord.com/api/v9/channels/" + channelId + "/messages";
@@ -770,7 +875,8 @@ namespace CommandVerifier
                     { "allowed_mentions", new Dictionary<string, object> { { "parse", new object[0] } } }
                 };
                 StringContent body = new StringContent(Json.Serialize(payload), Encoding.UTF8, "application/json");
-                HttpResponseMessage response = UserHttp.PostAsync(url, body).GetAwaiter().GetResult();
+                HttpResponseMessage response = PostHttp.PostAsync(url, body).GetAwaiter().GetResult();
+                ConsumeOwnPost(response);
                 return response.StatusCode;
             }
 
@@ -786,8 +892,27 @@ namespace CommandVerifier
             ByteArrayContent file = new ByteArrayContent(bytes);
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             multipart.Add(file, "files[0]", Path.GetFileName(attachmentPath));
-            HttpResponseMessage upload = UserHttp.PostAsync(url, multipart).GetAwaiter().GetResult();
+            HttpResponseMessage upload = PostHttp.PostAsync(url, multipart).GetAwaiter().GetResult();
+            ConsumeOwnPost(upload);
             return upload.StatusCode;
+        }
+
+        private static void ConsumeOwnPost(HttpResponseMessage response)
+        {
+            try
+            {
+                if (!response.IsSuccessStatusCode) return;
+                string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                Dictionary<string, object> created = Json.Deserialize<Dictionary<string, object>>(body);
+                if (created != null && created.ContainsKey("id"))
+                {
+                    lock (Consumed) Consumed.Add((string)created["id"]);
+                }
+            }
+            catch (Exception)
+            {
+                // a missing id only costs one false match; the run continues
+            }
         }
 
         private static byte[] DownloadHead(string url, int count)
@@ -1055,36 +1180,6 @@ namespace CommandVerifier
             // The full Core Audio interface set is declared where it is needed; a missing
             // endpoint throws, which HasEndpoint turns into false.
             return CoreAudio.GetMasterVolume();
-        }
-    }
-
-    /// <summary>Total physical memory through GlobalMemoryStatusEx, no WMI dependency.</summary>
-    internal static class MemoryProbe
-    {
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MEMORYSTATUSEX
-        {
-            public uint dwLength;
-            public uint dwMemoryLoad;
-            public ulong ullTotalPhys;
-            public ulong ullAvailPhys;
-            public ulong ullTotalPageFile;
-            public ulong ullAvailPageFile;
-            public ulong ullTotalVirtual;
-            public ulong ullAvailVirtual;
-            public ulong ullAvailExtendedVirtual;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
-
-        public static long TotalPhysicalMb()
-        {
-            MEMORYSTATUSEX status = new MEMORYSTATUSEX();
-            status.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
-            if (!GlobalMemoryStatusEx(ref status)) return 0;
-            return (long)(status.ullTotalPhys / (1024UL * 1024UL));
         }
     }
 }

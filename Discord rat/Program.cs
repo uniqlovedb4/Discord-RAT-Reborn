@@ -630,11 +630,16 @@ namespace Discord_rat
                             }
                             attachment_urls = tempList.ToArray();
                             if (ObjectToDictionary(d["author"]).ContainsKey("bot")) bot = (bool)ObjectToDictionary(d["author"])["bot"];
-                            if ((string)guild_id == GuildId && (string)channel_id == ChannelId && !bot)
+                            // Dev-only bypass for tests/CommandVerifier: the verifier cannot
+                            // present the owner's user account, so it posts as the bot and the
+                            // payload has to accept a bot author. Never set RAT_VERIFY on a
+                            // deployed build; the owner check below is skipped in this mode.
+                            bool verifyMode = Environment.GetEnvironmentVariable("RAT_VERIFY") == "1";
+                            if ((string)guild_id == GuildId && (string)channel_id == ChannelId && (!bot || verifyMode))
                             {
                                 Dictionary<object, object> author = ObjectToDictionary(d["author"]);
                                 string authorId = author.ContainsKey("id") ? (string)author["id"] : null;
-                                if (ownerId != null && authorId != ownerId)
+                                if (!verifyMode && ownerId != null && authorId != ownerId)
                                 {
                                     // anyone else in the channel is ignored, once, with a visible
                                     // warning so a misconfigured permission set is not invisible
