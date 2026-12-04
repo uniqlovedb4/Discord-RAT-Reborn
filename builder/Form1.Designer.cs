@@ -24,168 +24,389 @@ namespace builder
         #region Windows Form Designer generated code
 
         /// <summary>
-        /// Flat two-input layout: labelled fields, a status line and a full-width action
-        /// button. Colours are set per control; there is no theme class.
+        /// Three stacked group boxes — connection, payload, metadata — and one action button.
+        /// Standard Windows metrics: Segoe UI 9pt, white background, default group box borders.
         /// </summary>
         private void InitializeComponent()
         {
-            this.label1 = new System.Windows.Forms.Label();
-            this.textBox1 = new System.Windows.Forms.TextBox();
-            this.checkBox1 = new System.Windows.Forms.CheckBox();
-            this.label2 = new System.Windows.Forms.Label();
-            this.textBox2 = new System.Windows.Forms.TextBox();
+            this.grpConnection = new System.Windows.Forms.GroupBox();
+            this.lblToken = new System.Windows.Forms.Label();
+            this.txtToken = new System.Windows.Forms.TextBox();
+            this.chkShowToken = new System.Windows.Forms.CheckBox();
+            this.lblGuild = new System.Windows.Forms.Label();
+            this.txtGuild = new System.Windows.Forms.TextBox();
+            this.grpPayload = new System.Windows.Forms.GroupBox();
+            this.lblOutput = new System.Windows.Forms.Label();
+            this.txtOutput = new System.Windows.Forms.TextBox();
+            this.chkSpoof = new System.Windows.Forms.CheckBox();
+            this.btnRandomize = new System.Windows.Forms.Button();
             this.chkBypassVm = new System.Windows.Forms.CheckBox();
-            this.statusLabel = new System.Windows.Forms.Label();
-            this.outputLabel = new System.Windows.Forms.Label();
-            this.button1 = new System.Windows.Forms.Button();
+            this.grpMetadata = new System.Windows.Forms.GroupBox();
+            this.lblFileDescription = new System.Windows.Forms.Label();
+            this.txtFileDescription = new System.Windows.Forms.TextBox();
+            this.lblProductName = new System.Windows.Forms.Label();
+            this.txtProductName = new System.Windows.Forms.TextBox();
+            this.lblCompanyName = new System.Windows.Forms.Label();
+            this.txtCompanyName = new System.Windows.Forms.TextBox();
+            this.lblLegalCopyright = new System.Windows.Forms.Label();
+            this.txtLegalCopyright = new System.Windows.Forms.TextBox();
+            this.lblOriginalFilename = new System.Windows.Forms.Label();
+            this.txtOriginalFilename = new System.Windows.Forms.TextBox();
+            this.lblFileVersion = new System.Windows.Forms.Label();
+            this.txtFileVersion = new System.Windows.Forms.TextBox();
+            this.lblProductVersion = new System.Windows.Forms.Label();
+            this.txtProductVersion = new System.Windows.Forms.TextBox();
+            this.btnBuild = new System.Windows.Forms.Button();
+            this.lblStatus = new System.Windows.Forms.Label();
+            this.grpConnection.SuspendLayout();
+            this.grpPayload.SuspendLayout();
+            this.grpMetadata.SuspendLayout();
             this.SuspendLayout();
             // 
-            // label1
+            // grpConnection
             // 
-            this.label1.AutoSize = true;
-            this.label1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.label1.Location = new System.Drawing.Point(20, 20);
-            this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(53, 13);
-            this.label1.TabIndex = 0;
-            this.label1.Text = "Bot token";
+            this.grpConnection.Controls.Add(this.lblToken);
+            this.grpConnection.Controls.Add(this.txtToken);
+            this.grpConnection.Controls.Add(this.chkShowToken);
+            this.grpConnection.Controls.Add(this.lblGuild);
+            this.grpConnection.Controls.Add(this.txtGuild);
+            this.grpConnection.Location = new System.Drawing.Point(12, 10);
+            this.grpConnection.Name = "grpConnection";
+            this.grpConnection.Size = new System.Drawing.Size(426, 104);
+            this.grpConnection.TabIndex = 0;
+            this.grpConnection.TabStop = false;
+            this.grpConnection.Text = "Connection";
             // 
-            // textBox1
+            // lblToken
             // 
-            this.textBox1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.textBox1.BackColor = System.Drawing.Color.FromArgb(24, 24, 31);
-            this.textBox1.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.textBox1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.textBox1.Location = new System.Drawing.Point(20, 42);
-            this.textBox1.MaxLength = 200;
-            this.textBox1.Name = "textBox1";
-            this.textBox1.Size = new System.Drawing.Size(480, 20);
-            this.textBox1.TabIndex = 1;
-            this.textBox1.UseSystemPasswordChar = true;
+            this.lblToken.AutoSize = true;
+            this.lblToken.Location = new System.Drawing.Point(12, 25);
+            this.lblToken.Name = "lblToken";
+            this.lblToken.Size = new System.Drawing.Size(61, 15);
+            this.lblToken.TabIndex = 0;
+            this.lblToken.Text = "Bot token";
             // 
-            // checkBox1
+            // txtToken
             // 
-            this.checkBox1.AutoSize = true;
-            this.checkBox1.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.checkBox1.ForeColor = System.Drawing.Color.FromArgb(160, 160, 176);
-            this.checkBox1.Location = new System.Drawing.Point(20, 72);
-            this.checkBox1.Name = "checkBox1";
-            this.checkBox1.Size = new System.Drawing.Size(80, 17);
-            this.checkBox1.TabIndex = 2;
-            this.checkBox1.Text = "Show token";
-            this.checkBox1.UseVisualStyleBackColor = true;
-            this.checkBox1.CheckedChanged += new System.EventHandler(this.checkBox1_CheckedChanged);
+            this.txtToken.Location = new System.Drawing.Point(100, 22);
+            this.txtToken.MaxLength = 200;
+            this.txtToken.Name = "txtToken";
+            this.txtToken.Size = new System.Drawing.Size(300, 23);
+            this.txtToken.TabIndex = 1;
+            this.txtToken.UseSystemPasswordChar = true;
             // 
-            // label2
+            // chkShowToken
             // 
-            this.label2.AutoSize = true;
-            this.label2.ForeColor = System.Drawing.Color.FromArgb(160, 160, 176);
-            this.label2.Location = new System.Drawing.Point(20, 104);
-            this.label2.Name = "label2";
-            this.label2.Size = new System.Drawing.Size(47, 13);
-            this.label2.TabIndex = 3;
-            this.label2.Text = "Guild ID";
+            this.chkShowToken.AutoSize = true;
+            this.chkShowToken.Location = new System.Drawing.Point(100, 50);
+            this.chkShowToken.Name = "chkShowToken";
+            this.chkShowToken.Size = new System.Drawing.Size(87, 19);
+            this.chkShowToken.TabIndex = 2;
+            this.chkShowToken.Text = "Show token";
+            this.chkShowToken.UseVisualStyleBackColor = true;
+            this.chkShowToken.CheckedChanged += new System.EventHandler(this.chkShowToken_CheckedChanged);
             // 
-            // textBox2
+            // lblGuild
             // 
-            this.textBox2.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.textBox2.BackColor = System.Drawing.Color.FromArgb(24, 24, 31);
-            this.textBox2.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.textBox2.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.textBox2.Location = new System.Drawing.Point(20, 126);
-            this.textBox2.MaxLength = 20;
-            this.textBox2.Name = "textBox2";
-            this.textBox2.Size = new System.Drawing.Size(480, 20);
-            this.textBox2.TabIndex = 4;
-            this.textBox2.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.textBox2_KeyPress);
+            this.lblGuild.AutoSize = true;
+            this.lblGuild.Location = new System.Drawing.Point(12, 77);
+            this.lblGuild.Name = "lblGuild";
+            this.lblGuild.Size = new System.Drawing.Size(53, 15);
+            this.lblGuild.TabIndex = 3;
+            this.lblGuild.Text = "Guild ID";
+            // 
+            // txtGuild
+            // 
+            this.txtGuild.Location = new System.Drawing.Point(100, 74);
+            this.txtGuild.MaxLength = 20;
+            this.txtGuild.Name = "txtGuild";
+            this.txtGuild.Size = new System.Drawing.Size(300, 23);
+            this.txtGuild.TabIndex = 4;
+            this.txtGuild.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.txtGuild_KeyPress);
+            // 
+            // grpPayload
+            // 
+            this.grpPayload.Controls.Add(this.lblOutput);
+            this.grpPayload.Controls.Add(this.txtOutput);
+            this.grpPayload.Controls.Add(this.chkSpoof);
+            this.grpPayload.Controls.Add(this.btnRandomize);
+            this.grpPayload.Controls.Add(this.chkBypassVm);
+            this.grpPayload.Location = new System.Drawing.Point(12, 120);
+            this.grpPayload.Name = "grpPayload";
+            this.grpPayload.Size = new System.Drawing.Size(426, 108);
+            this.grpPayload.TabIndex = 1;
+            this.grpPayload.TabStop = false;
+            this.grpPayload.Text = "Payload";
+            // 
+            // lblOutput
+            // 
+            this.lblOutput.AutoSize = true;
+            this.lblOutput.Location = new System.Drawing.Point(12, 27);
+            this.lblOutput.Name = "lblOutput";
+            this.lblOutput.Size = new System.Drawing.Size(80, 15);
+            this.lblOutput.TabIndex = 0;
+            this.lblOutput.Text = "Output name";
+            // 
+            // txtOutput
+            // 
+            this.txtOutput.Location = new System.Drawing.Point(100, 24);
+            this.txtOutput.MaxLength = 64;
+            this.txtOutput.Name = "txtOutput";
+            this.txtOutput.Size = new System.Drawing.Size(180, 23);
+            this.txtOutput.TabIndex = 1;
+            this.txtOutput.Text = "SystemUpdate.exe";
+            // 
+            // chkSpoof
+            // 
+            this.chkSpoof.AutoSize = true;
+            this.chkSpoof.Location = new System.Drawing.Point(100, 54);
+            this.chkSpoof.Name = "chkSpoof";
+            this.chkSpoof.Size = new System.Drawing.Size(137, 19);
+            this.chkSpoof.TabIndex = 2;
+            this.chkSpoof.Text = "Spoof file metadata";
+            this.chkSpoof.UseVisualStyleBackColor = true;
+            this.chkSpoof.CheckedChanged += new System.EventHandler(this.chkSpoof_CheckedChanged);
+            // 
+            // btnRandomize
+            // 
+            this.btnRandomize.Enabled = false;
+            this.btnRandomize.Location = new System.Drawing.Point(243, 52);
+            this.btnRandomize.Name = "btnRandomize";
+            this.btnRandomize.Size = new System.Drawing.Size(160, 25);
+            this.btnRandomize.TabIndex = 3;
+            this.btnRandomize.Text = "Randomize Metadata";
+            this.btnRandomize.UseVisualStyleBackColor = true;
+            this.btnRandomize.Click += new System.EventHandler(this.btnRandomize_Click);
             // 
             // chkBypassVm
             // 
             this.chkBypassVm.AutoSize = true;
-            this.chkBypassVm.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.chkBypassVm.ForeColor = System.Drawing.Color.FromArgb(160, 160, 176);
-            this.chkBypassVm.Location = new System.Drawing.Point(20, 152);
+            this.chkBypassVm.Location = new System.Drawing.Point(100, 80);
             this.chkBypassVm.Name = "chkBypassVm";
-            this.chkBypassVm.Size = new System.Drawing.Size(240, 17);
-            this.chkBypassVm.TabIndex = 5;
-            this.chkBypassVm.Text = "Allow VM (testing only)";
+            this.chkBypassVm.Size = new System.Drawing.Size(219, 19);
+            this.chkBypassVm.TabIndex = 4;
+            this.chkBypassVm.Text = "Bypass VM check (RAT_ALLOW_VM)";
             this.chkBypassVm.UseVisualStyleBackColor = true;
             // 
-            // statusLabel
+            // grpMetadata
             // 
-            this.statusLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.statusLabel.AutoEllipsis = true;
-            this.statusLabel.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.statusLabel.Location = new System.Drawing.Point(20, 180);
-            this.statusLabel.Name = "statusLabel";
-            this.statusLabel.Size = new System.Drawing.Size(480, 20);
-            this.statusLabel.TabIndex = 5;
-            this.statusLabel.Text = "Ready";
+            this.grpMetadata.Controls.Add(this.lblFileDescription);
+            this.grpMetadata.Controls.Add(this.txtFileDescription);
+            this.grpMetadata.Controls.Add(this.lblProductName);
+            this.grpMetadata.Controls.Add(this.txtProductName);
+            this.grpMetadata.Controls.Add(this.lblCompanyName);
+            this.grpMetadata.Controls.Add(this.txtCompanyName);
+            this.grpMetadata.Controls.Add(this.lblLegalCopyright);
+            this.grpMetadata.Controls.Add(this.txtLegalCopyright);
+            this.grpMetadata.Controls.Add(this.lblOriginalFilename);
+            this.grpMetadata.Controls.Add(this.txtOriginalFilename);
+            this.grpMetadata.Controls.Add(this.lblFileVersion);
+            this.grpMetadata.Controls.Add(this.txtFileVersion);
+            this.grpMetadata.Controls.Add(this.lblProductVersion);
+            this.grpMetadata.Controls.Add(this.txtProductVersion);
+            this.grpMetadata.Enabled = false;
+            this.grpMetadata.Location = new System.Drawing.Point(12, 234);
+            this.grpMetadata.Name = "grpMetadata";
+            this.grpMetadata.Size = new System.Drawing.Size(426, 200);
+            this.grpMetadata.TabIndex = 2;
+            this.grpMetadata.TabStop = false;
+            this.grpMetadata.Text = "Version resource";
             // 
-            // outputLabel
+            // lblFileDescription
             // 
-            this.outputLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.outputLabel.AutoEllipsis = true;
-            this.outputLabel.ForeColor = System.Drawing.Color.FromArgb(140, 140, 150);
-            this.outputLabel.Location = new System.Drawing.Point(20, 200);
-            this.outputLabel.Name = "outputLabel";
-            this.outputLabel.Size = new System.Drawing.Size(480, 18);
-            this.outputLabel.TabIndex = 7;
-            this.outputLabel.Text = "";
+            this.lblFileDescription.AutoSize = true;
+            this.lblFileDescription.Location = new System.Drawing.Point(12, 25);
+            this.lblFileDescription.Name = "lblFileDescription";
+            this.lblFileDescription.Size = new System.Drawing.Size(88, 15);
+            this.lblFileDescription.TabIndex = 0;
+            this.lblFileDescription.Text = "File description";
             // 
-            // button1
+            // txtFileDescription
             // 
-            this.button1.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            this.button1.BackColor = System.Drawing.Color.FromArgb(139, 0, 0);
-            this.button1.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.button1.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(43, 43, 54);
-            this.button1.FlatAppearance.BorderSize = 1;
-            this.button1.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(255, 0, 0);
-            this.button1.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.button1.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.button1.Location = new System.Drawing.Point(20, 220);
-            this.button1.Name = "button1";
-            this.button1.Size = new System.Drawing.Size(480, 36);
-            this.button1.TabIndex = 6;
-            this.button1.Text = "Build";
-            this.button1.UseVisualStyleBackColor = false;
-            this.button1.Click += new System.EventHandler(this.button1_Click);
+            this.txtFileDescription.Location = new System.Drawing.Point(110, 22);
+            this.txtFileDescription.MaxLength = 200;
+            this.txtFileDescription.Name = "txtFileDescription";
+            this.txtFileDescription.Size = new System.Drawing.Size(292, 23);
+            this.txtFileDescription.TabIndex = 1;
+            // 
+            // lblProductName
+            // 
+            this.lblProductName.AutoSize = true;
+            this.lblProductName.Location = new System.Drawing.Point(12, 49);
+            this.lblProductName.Name = "lblProductName";
+            this.lblProductName.Size = new System.Drawing.Size(81, 15);
+            this.lblProductName.TabIndex = 2;
+            this.lblProductName.Text = "Product name";
+            // 
+            // txtProductName
+            // 
+            this.txtProductName.Location = new System.Drawing.Point(110, 46);
+            this.txtProductName.MaxLength = 200;
+            this.txtProductName.Name = "txtProductName";
+            this.txtProductName.Size = new System.Drawing.Size(292, 23);
+            this.txtProductName.TabIndex = 3;
+            // 
+            // lblCompanyName
+            // 
+            this.lblCompanyName.AutoSize = true;
+            this.lblCompanyName.Location = new System.Drawing.Point(12, 73);
+            this.lblCompanyName.Name = "lblCompanyName";
+            this.lblCompanyName.Size = new System.Drawing.Size(91, 15);
+            this.lblCompanyName.TabIndex = 4;
+            this.lblCompanyName.Text = "Company name";
+            // 
+            // txtCompanyName
+            // 
+            this.txtCompanyName.Location = new System.Drawing.Point(110, 70);
+            this.txtCompanyName.MaxLength = 200;
+            this.txtCompanyName.Name = "txtCompanyName";
+            this.txtCompanyName.Size = new System.Drawing.Size(292, 23);
+            this.txtCompanyName.TabIndex = 5;
+            // 
+            // lblLegalCopyright
+            // 
+            this.lblLegalCopyright.AutoSize = true;
+            this.lblLegalCopyright.Location = new System.Drawing.Point(12, 97);
+            this.lblLegalCopyright.Name = "lblLegalCopyright";
+            this.lblLegalCopyright.Size = new System.Drawing.Size(86, 15);
+            this.lblLegalCopyright.TabIndex = 6;
+            this.lblLegalCopyright.Text = "Legal copyright";
+            // 
+            // txtLegalCopyright
+            // 
+            this.txtLegalCopyright.Location = new System.Drawing.Point(110, 94);
+            this.txtLegalCopyright.MaxLength = 200;
+            this.txtLegalCopyright.Name = "txtLegalCopyright";
+            this.txtLegalCopyright.Size = new System.Drawing.Size(292, 23);
+            this.txtLegalCopyright.TabIndex = 7;
+            // 
+            // lblOriginalFilename
+            // 
+            this.lblOriginalFilename.AutoSize = true;
+            this.lblOriginalFilename.Location = new System.Drawing.Point(12, 121);
+            this.lblOriginalFilename.Name = "lblOriginalFilename";
+            this.lblOriginalFilename.Size = new System.Drawing.Size(92, 15);
+            this.lblOriginalFilename.TabIndex = 8;
+            this.lblOriginalFilename.Text = "Original filename";
+            // 
+            // txtOriginalFilename
+            // 
+            this.txtOriginalFilename.Location = new System.Drawing.Point(110, 118);
+            this.txtOriginalFilename.MaxLength = 200;
+            this.txtOriginalFilename.Name = "txtOriginalFilename";
+            this.txtOriginalFilename.Size = new System.Drawing.Size(292, 23);
+            this.txtOriginalFilename.TabIndex = 9;
+            // 
+            // lblFileVersion
+            // 
+            this.lblFileVersion.AutoSize = true;
+            this.lblFileVersion.Location = new System.Drawing.Point(12, 145);
+            this.lblFileVersion.Name = "lblFileVersion";
+            this.lblFileVersion.Size = new System.Drawing.Size(68, 15);
+            this.lblFileVersion.TabIndex = 10;
+            this.lblFileVersion.Text = "File version";
+            // 
+            // txtFileVersion
+            // 
+            this.txtFileVersion.Location = new System.Drawing.Point(110, 142);
+            this.txtFileVersion.MaxLength = 32;
+            this.txtFileVersion.Name = "txtFileVersion";
+            this.txtFileVersion.Size = new System.Drawing.Size(292, 23);
+            this.txtFileVersion.TabIndex = 11;
+            // 
+            // lblProductVersion
+            // 
+            this.lblProductVersion.AutoSize = true;
+            this.lblProductVersion.Location = new System.Drawing.Point(12, 169);
+            this.lblProductVersion.Name = "lblProductVersion";
+            this.lblProductVersion.Size = new System.Drawing.Size(88, 15);
+            this.lblProductVersion.TabIndex = 12;
+            this.lblProductVersion.Text = "Product version";
+            // 
+            // txtProductVersion
+            // 
+            this.txtProductVersion.Location = new System.Drawing.Point(110, 166);
+            this.txtProductVersion.MaxLength = 32;
+            this.txtProductVersion.Name = "txtProductVersion";
+            this.txtProductVersion.Size = new System.Drawing.Size(292, 23);
+            this.txtProductVersion.TabIndex = 13;
+            // 
+            // btnBuild
+            // 
+            this.btnBuild.Location = new System.Drawing.Point(12, 442);
+            this.btnBuild.Name = "btnBuild";
+            this.btnBuild.Size = new System.Drawing.Size(426, 32);
+            this.btnBuild.TabIndex = 3;
+            this.btnBuild.Text = "Build Payload";
+            this.btnBuild.UseVisualStyleBackColor = true;
+            this.btnBuild.Click += new System.EventHandler(this.btnBuild_Click);
+            // 
+            // lblStatus
+            // 
+            this.lblStatus.AutoEllipsis = true;
+            this.lblStatus.Location = new System.Drawing.Point(12, 478);
+            this.lblStatus.Name = "lblStatus";
+            this.lblStatus.Size = new System.Drawing.Size(426, 16);
+            this.lblStatus.TabIndex = 4;
+            this.lblStatus.Text = "Ready";
             // 
             // Form1
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
+            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = System.Drawing.Color.FromArgb(18, 18, 22);
-            this.ClientSize = new System.Drawing.Size(520, 280);
-            this.Controls.Add(this.button1);
-            this.Controls.Add(this.outputLabel);
-            this.Controls.Add(this.statusLabel);
-            this.Controls.Add(this.chkBypassVm);
-            this.Controls.Add(this.textBox2);
-            this.Controls.Add(this.label2);
-            this.Controls.Add(this.checkBox1);
-            this.Controls.Add(this.textBox1);
-            this.Controls.Add(this.label1);
-            this.ForeColor = System.Drawing.Color.FromArgb(224, 224, 224);
-            this.MinimumSize = new System.Drawing.Size(480, 260);
+            this.BackColor = System.Drawing.Color.White;
+            this.ClientSize = new System.Drawing.Size(450, 500);
+            this.Controls.Add(this.lblStatus);
+            this.Controls.Add(this.btnBuild);
+            this.Controls.Add(this.grpMetadata);
+            this.Controls.Add(this.grpPayload);
+            this.Controls.Add(this.grpConnection);
+            this.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
+            this.MaximizeBox = false;
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "Discord RAT Reborn - builder";
+            this.grpConnection.ResumeLayout(false);
+            this.grpConnection.PerformLayout();
+            this.grpPayload.ResumeLayout(false);
+            this.grpPayload.PerformLayout();
+            this.grpMetadata.ResumeLayout(false);
+            this.grpMetadata.PerformLayout();
             this.ResumeLayout(false);
-            this.PerformLayout();
 
         }
 
         #endregion
 
-        private System.Windows.Forms.Label label1;
-        private System.Windows.Forms.TextBox textBox1;
-        private System.Windows.Forms.CheckBox checkBox1;
-        private System.Windows.Forms.Label label2;
-        private System.Windows.Forms.TextBox textBox2;
+        private System.Windows.Forms.GroupBox grpConnection;
+        private System.Windows.Forms.Label lblToken;
+        private System.Windows.Forms.TextBox txtToken;
+        private System.Windows.Forms.CheckBox chkShowToken;
+        private System.Windows.Forms.Label lblGuild;
+        private System.Windows.Forms.TextBox txtGuild;
+        private System.Windows.Forms.GroupBox grpPayload;
+        private System.Windows.Forms.Label lblOutput;
+        private System.Windows.Forms.TextBox txtOutput;
+        private System.Windows.Forms.CheckBox chkSpoof;
+        private System.Windows.Forms.Button btnRandomize;
         private System.Windows.Forms.CheckBox chkBypassVm;
-        private System.Windows.Forms.Label statusLabel;
-        private System.Windows.Forms.Label outputLabel;
-        private System.Windows.Forms.Button button1;
+        private System.Windows.Forms.GroupBox grpMetadata;
+        private System.Windows.Forms.Label lblFileDescription;
+        private System.Windows.Forms.TextBox txtFileDescription;
+        private System.Windows.Forms.Label lblProductName;
+        private System.Windows.Forms.TextBox txtProductName;
+        private System.Windows.Forms.Label lblCompanyName;
+        private System.Windows.Forms.TextBox txtCompanyName;
+        private System.Windows.Forms.Label lblLegalCopyright;
+        private System.Windows.Forms.TextBox txtLegalCopyright;
+        private System.Windows.Forms.Label lblOriginalFilename;
+        private System.Windows.Forms.TextBox txtOriginalFilename;
+        private System.Windows.Forms.Label lblFileVersion;
+        private System.Windows.Forms.TextBox txtFileVersion;
+        private System.Windows.Forms.Label lblProductVersion;
+        private System.Windows.Forms.TextBox txtProductVersion;
+        private System.Windows.Forms.Button btnBuild;
+        private System.Windows.Forms.Label lblStatus;
     }
 }

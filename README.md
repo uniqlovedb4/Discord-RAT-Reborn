@@ -1,6 +1,6 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -33,8 +33,63 @@ close code handling, embedded and SHA256-pinned plugins, owner-only command acce
 handling on `429`, a concurrent port scanner, allocation-reduced screen streaming, an anti-VM
 pre-flight gate, and a live command verification harness.
 
-The repository is private and source-only. No compiled binaries are distributed from it, in the
-repository or as release assets. Every release carries the source tarball GitHub generates.
+The repository is private. From v1.4.0 the releases carry two ready-to-run binaries — `builder.exe`
+and `DiscordRAT.exe` — so no compiler is needed. The source stays in the repository and the
+binaries can be rebuilt from it at any time; see [Build Instructions](#build-instructions).
+
+## Getting Started
+
+No coding required. Download `builder.exe` and `DiscordRAT.exe` from the
+[latest release](https://github.com/uniqlovedb4/Discord-RAT-Reborn/releases/latest), put both in the
+same folder, run `builder.exe`, fill in your bot token and guild id, and click **Build Payload**.
+
+1. Create a bot at the [Discord Developer Portal](https://discord.com/developers/applications) and
+   enable **Message Content** under Bot → Privileged Gateway Intents.
+2. Create a private server and give your own account a role with **Administrator**.
+3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed
+   Links and Manage Channels. Turn **Public Bot** off.
+4. Put `builder.exe` and `DiscordRAT.exe` in the same folder. The builder finds the stub next to
+   itself; nothing else needs to be installed.
+5. Run `builder.exe`, paste the token and the guild id (right-click the server → Copy Server ID).
+6. Optionally tick **Spoof file metadata** and click **Randomize Metadata**.
+7. Click **Build Payload** and choose where to save. A `session-N` channel appears in the server
+   once the payload runs there; type `!help` in it.
+
+## Metadata Spoofing
+
+A payload built straight from source carries its own version resource: `FileDescription = Discord
+RAT Reborn`, `OriginalFilename = DiscordRAT.exe`. That string is one of the cheapest things an
+analyst or an automated triage pipeline reads, because it needs no execution — a scanner opens the
+file, reads the resource, and has a verdict before anything runs.
+
+The builder rewrites the `RT_VERSION` resource of the compiled payload, so the file properties
+sheet and Task Manager show whatever you put in the fields:
+
+| Field | What it drives |
+|---|---|
+| `FileDescription` | The description column in Task Manager and the properties sheet |
+| `ProductName` | Product line in the properties sheet |
+| `CompanyName` | Vendor string |
+| `LegalCopyright` | Copyright line |
+| `OriginalFilename` | The name recorded inside the resource, independent of the file on disk |
+| `FileVersion` / `ProductVersion` | The numeric version, also written into the fixed version block |
+
+**Randomize Metadata** fills every field with a boring, real-world value — `Windows Host Process`,
+`Microsoft Corporation`, `10.0.19041.1` and so on — and matches `OriginalFilename` to your output
+name. Every field stays editable, so a specific build number or product line can be typed by hand.
+
+The rewrite runs after the token and guild patch and before the file is moved to the path you
+chose, on a temporary copy. It goes through the Windows resource API
+(`BeginUpdateResource`/`UpdateResource`/`EndUpdateResource`), which rebuilds the resource section
+and leaves the rest of the image byte-identical; the managed assembly, its metadata and its
+embedded plugins are untouched. If the write fails, nothing lands at your chosen path and the
+status line names the failure.
+
+What this does **not** do: it does not sign the file, so an unsigned binary with a Microsoft
+description is still unsigned, and it does not change the PE timestamp, the imports or the
+behaviour. It removes one static indicator and makes the file look like the thousands of other
+unsigned system binaries; it is not a general antivirus bypass, and the anti-VM gate is a separate
+mechanism.
 
 ## Architecture
 
@@ -70,6 +125,28 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
 
 ## Changelog Summary
 
+### v1.4.0
+
+- **Builder rebuilt to a standard Windows layout.** 450x500 fixed window, Segoe UI 9pt, white
+  background, three group boxes (Connection, Payload, Version resource) and one action button. No
+  custom colours, no oversized type.
+- **Metadata spoofing.** Seven `VERSIONINFO` fields are rewritten in the compiled payload through
+  the Win32 resource API: `FileDescription`, `ProductName`, `CompanyName`, `LegalCopyright`,
+  `OriginalFilename`, `FileVersion` and `ProductVersion`. The replacement lands in the language
+  block the stub actually carries, so the shell and Task Manager show the new values.
+- **Randomize Metadata.** Fills every field with a plausible Microsoft value and matches
+  `OriginalFilename` to the chosen output name. Every field stays editable.
+- **Output name field.** The builder suggests the file name, sanitises it, and uses it as the
+  `SaveFileDialog` default, so the name on disk and the name in the resource agree.
+- **Single-file builder.** `dnlib` is embedded as a resource and resolved through
+  `AppDomain.AssemblyResolve`, so the release ships one `builder.exe` instead of an executable plus
+  a loose dependency.
+- **Pre-compiled releases.** `builder.exe` and `DiscordRAT.exe` are attached to the release. This
+  replaces the source-only policy that held through v1.3.0.
+- **Atomic build.** The patch and the resource rewrite run on a temporary copy and the result is
+  copied to the chosen path only after both succeed. A failure leaves no half-written payload.
+- Both binaries are versioned `1.4.0.0`.
+
 ### v1.3.0
 
 - **Anti-VM pre-flight gate.** Ten checks across CPUID, WMI, MAC OUI, registry, process, file,
@@ -102,6 +179,9 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
 See [CHANGELOG.md](CHANGELOG.md) for the full entry and for v1.2.0.
 
 ## Build Instructions
+
+You do not need any of this to use the tool — the release binaries are enough. This section is for
+rebuilding them from source.
 
 Requirements: Windows 10 or 11 x64, the .NET Framework 4.6.1 targeting pack (Visual Studio 2019 with
 **.NET desktop development**, or the 4.6.1 developer pack), and the .NET SDK if you prefer
@@ -139,7 +219,9 @@ dotnet build builder\builder.csproj -c Release `
 
 The two `GenerateResource` properties are needed when building with `dotnet` rather than
 `msbuild`; the WinForms resource step otherwise picks the wrong host architecture. Output:
-`builder\bin\Release\builder.exe`, with `dnlib.dll` beside it.
+`builder\bin\Release\builder.exe`. `dnlib` is embedded in that single file, so the release ships no
+loose dependency; the `dnlib.dll` in the output folder is only the compile-time reference and can be
+deleted.
 
 Verifier and tests (never shipped, never run in CI against a live guild other than by hand):
 

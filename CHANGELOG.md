@@ -3,6 +3,61 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.4.0
+
+### Builder UI
+
+- Rebuilt to a standard Windows layout: fixed 450x500 window, Segoe UI 9pt, white background,
+  default group box borders, one action button. The previous dark theme with a red action button is
+  gone; nothing is custom-drawn.
+- Three groups: **Connection** (bot token, show token, guild id), **Payload** (output name, spoof
+  checkbox, randomize button, VM bypass) and **Version resource** (the seven metadata fields).
+- The metadata group is disabled until **Spoof file metadata** is ticked, so an ignored field is
+  visible as ignored rather than silently discarded.
+- The output name field drives the `SaveFileDialog` default and the `OriginalFilename` value. The
+  name is sanitised: directory parts and invalid characters are stripped, `.exe` is appended when
+  missing.
+
+### Metadata spoofing
+
+- New `builder/VersionInfo.cs` replaces the payload's `RT_VERSION` resource with a
+  `VS_VERSIONINFO` tree built from the seven form fields: `FileDescription`, `ProductName`,
+  `CompanyName`, `LegalCopyright`, `OriginalFilename`, `FileVersion`, `ProductVersion`.
+- The rewrite goes through `BeginUpdateResource` / `UpdateResource` / `EndUpdateResource`, so the
+  resource section is rebuilt by Windows and the rest of the image is untouched. No PE header
+  parser, no NuGet dependency.
+- The replacement targets the language block the stub actually carries, discovered with
+  `EnumResourceLanguages` on a data-only load. A managed build emits one language-neutral block;
+  writing a fresh en-US block instead would leave the original in front of it, and every reader
+  would keep showing the old strings.
+- The numeric versions are also written into the `VS_FIXEDFILEINFO` block, so the properties sheet
+  and the resource agree.
+- **Randomize Metadata** fills the fields from small pools of real Microsoft values and matches
+  `OriginalFilename` to the output name. Every field stays editable.
+
+### Build pipeline
+
+- The patch and the resource rewrite run on a temporary copy, and the result is copied to the
+  chosen path only after both succeed. A failed build leaves nothing at the destination and deletes
+  the temporary file.
+- `dnlib` is embedded in `builder.exe` and resolved through `AppDomain.AssemblyResolve`, so the
+  release is one executable with no loose dependency.
+- Both binaries report version `1.4.0.0`.
+
+### Releases
+
+- `builder.exe` and `DiscordRAT.exe` are attached to the v1.4.0 release. The source-only policy
+  that held through v1.3.0 is replaced: pre-compiled binaries are published again.
+- Neither binary carries a token or a guild id; `settings.cs` stays empty in source and the
+  released stub is the unpatched build.
+
+### Known limits
+
+- The version rewrite is a static-indicator removal, not a signature. The file stays unsigned, and
+  the metadata does not affect behaviour, imports or the anti-VM gate.
+- Metadata spoofing was verified by reading the fields back with `FileVersionInfo` after a build;
+  the shell properties sheet was not opened by hand for every field combination.
+
 ## v1.3.0
 
 ### Gateway
