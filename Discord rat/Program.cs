@@ -18,6 +18,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Speech.Synthesis;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -511,17 +512,36 @@ namespace Discord_rat
         /// </summary>
         private static string LoadSessionChannel()
         {
+            string path = Path.Combine(StateDirectory(), "state.dat");
             try
             {
-                string path = Path.Combine(StateDirectory(), "state.dat");
                 if (!File.Exists(path)) return null;
                 string saved = File.ReadAllText(path).Trim();
+                // a channel id is a Discord snowflake: digits only. Anything else is a
+                // truncated or hand-edited file and gets dropped rather than reused.
+                foreach (char c in saved)
+                {
+                    if (!char.IsDigit(c)) return DiscardStateFile(path);
+                }
                 return saved.Length == 0 ? null : saved;
             }
             catch (Exception)
             {
-                return null;
+                return DiscardStateFile(path);
             }
+        }
+        /// <summary>Deletes a state file that cannot be parsed; best effort, retried next start.</summary>
+        private static string DiscardStateFile(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception)
+            {
+                // a locked file is retried on the next start
+            }
+            return null;
         }
         /// <summary>Best-effort write; a read-only profile must not stop the session.</summary>
         private static void SaveSessionChannel(string channelId)
@@ -759,7 +779,6 @@ namespace Discord_rat
                         }
                     }
                 }
-                await Task.Delay(1000);
             }
             catch (Exception error)
             {
@@ -771,7 +790,17 @@ namespace Discord_rat
         private static async Task MarkSessionInactive()
         {
             if (sessionNumber <= 0) return;
-            await RenameSessionChannel(ChannelId, FormatSessionChannel(sessionNumber, false));
+            // the rename already swallows its own failures; the wait is bounded so a dead
+            // gateway connection cannot hold up !exit, !shutdown, !restart or !logoff
+            try
+            {
+                await RenameSessionChannel(ChannelId, FormatSessionChannel(sessionNumber, false));
+                await Task.Delay(1000);
+            }
+            finally
+            {
+                // nothing to release; the process exits right after this returns
+            }
         }
         /// <summary>
         /// Marks the channel online. A payload that starts after an earlier !exit finds its own
@@ -1252,7 +1281,9 @@ namespace Discord_rat
                 // names carry a tag and the machine name now, so an operator typing
                 // "!kill session-3" has to resolve by number rather than by exact name
                 int wanted;
-                if (int.TryParse(new string(key.Where(char.IsDigit).ToArray()), out wanted))
+                Match sessionMatch = Regex.Match(key, @"session-(\d+)");
+                if (sessionMatch.Success &&
+                    int.TryParse(sessionMatch.Groups[1].Value, out wanted))
                 {
                     foreach (KeyValuePair<string, string> entry in session_channel_holder)
                     {

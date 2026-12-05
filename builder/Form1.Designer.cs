@@ -42,7 +42,6 @@ namespace builder
             this.chkSpoof = new System.Windows.Forms.CheckBox();
             this.btnRandomize = new System.Windows.Forms.Button();
             this.chkBypassVm = new System.Windows.Forms.CheckBox();
-            this.chkEncrypt = new System.Windows.Forms.CheckBox();
             this.grpMetadata = new System.Windows.Forms.GroupBox();
             this.lblFileDescription = new System.Windows.Forms.Label();
             this.txtFileDescription = new System.Windows.Forms.TextBox();
@@ -146,7 +145,6 @@ namespace builder
             this.grpPayload.Controls.Add(this.chkSpoof);
             this.grpPayload.Controls.Add(this.btnRandomize);
             this.grpPayload.Controls.Add(this.chkBypassVm);
-            this.grpPayload.Controls.Add(this.chkEncrypt);
             this.grpPayload.Location = new System.Drawing.Point(12, 120);
             this.grpPayload.Name = "grpPayload";
             this.grpPayload.Size = new System.Drawing.Size(426, 132);
@@ -203,16 +201,6 @@ namespace builder
             this.chkBypassVm.TabIndex = 4;
             this.chkBypassVm.Text = "Bypass VM check (RAT_ALLOW_VM)";
             this.chkBypassVm.UseVisualStyleBackColor = true;
-            // 
-            // chkEncrypt
-            // 
-            this.chkEncrypt.AutoSize = true;
-            this.chkEncrypt.Location = new System.Drawing.Point(100, 106);
-            this.chkEncrypt.Name = "chkEncrypt";
-            this.chkEncrypt.Size = new System.Drawing.Size(219, 19);
-            this.chkEncrypt.TabIndex = 5;
-            this.chkEncrypt.Text = "Encrypt payload (anti-analysis)";
-            this.chkEncrypt.UseVisualStyleBackColor = true;
             // 
             // grpMetadata
             // 
@@ -434,7 +422,6 @@ namespace builder
         private System.Windows.Forms.CheckBox chkSpoof;
         private System.Windows.Forms.Button btnRandomize;
         private System.Windows.Forms.CheckBox chkBypassVm;
-        private System.Windows.Forms.CheckBox chkEncrypt;
         private System.Windows.Forms.GroupBox grpMetadata;
         private System.Windows.Forms.Label lblFileDescription;
         private System.Windows.Forms.TextBox txtFileDescription;

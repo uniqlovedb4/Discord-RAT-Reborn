@@ -65,12 +65,9 @@ namespace builder
                         {
                             return null;
                         }
-                        string url = FindBuilderAsset(root);
-                        if (url == null)
-                        {
-                            return null;
-                        }
-                        return new ReleaseInfo { Tag = tag, BuilderUrl = url };
+                        // the release is still worth reporting when the asset is missing:
+                        // the operator sees why the update button did not appear
+                        return new ReleaseInfo { Tag = tag, BuilderUrl = FindBuilderAsset(root) };
                     }
                 }
             }
@@ -155,6 +152,10 @@ namespace builder
         {
             try
             {
+                if (release == null || release.BuilderUrl == null)
+                {
+                    return false;
+                }
                 byte[] data;
                 using (HttpClient client = new HttpClient())
                 {

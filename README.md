@@ -90,28 +90,6 @@ renames it back to green before anything else happens, so a recovered host does 
 channel list looking dead. If the tagged name is refused by the guild, creation falls back to the
 plain `session-N` name.
 
-## Payload Encryption
-
-The builder can wrap the finished payload in a loader, which is useful when the file has to survive
-a scan before it is opened:
-
-- The patched assembly is encrypted with AES-256-CBC, using a key generated per build.
-- The loader is a small C# executable compiled at build time with the framework's own compiler.
-  Nothing is downloaded and no binary stub is checked into the repository.
-- The encrypted assembly, its IV, its length and a magic value are appended to the loader as a
-  trailer. The loader reads its own file, checks the magic, decrypts into memory and passes the
-  bytes to `Assembly.Load`. Nothing is written to disk and the payload never exists as a file.
-- The order matters. Token and guild patching, plus metadata spoofing, run on the plain assembly
-  first. Encryption is the last step, because those literals are unreachable once the assembly is
-  wrapped.
-- If the compiler is missing, the build does not fail. The payload is saved unencrypted and the
-  status strip says so.
-
-What this does and does not do: it hides the assembly from a static scanner and from tools that
-look for readable strings in the file. It does not sign anything, it does not change behaviour, and
-the loader still has to decrypt in memory at run time, which a debugger can observe. It raises the
-cost of a quick scan, not the cost of a determined one.
-
 ## Metadata Spoofing
 
 A payload built straight from source carries its own version resource: `FileDescription = Discord
@@ -135,7 +113,7 @@ Randomize Metadata fills every field with a boring, real-world value such as `Wi
 `Microsoft Corporation`, `10.0.19041.1`, and matches OriginalFilename to your output name. Every field
 stays editable, so a specific build number or product line can be typed by hand.
 
-The rewrite runs after the token and guild patch and before encryption, on a temporary copy. It goes
+The rewrite runs after the token and guild patch, on a temporary copy. It goes
 through the Windows resource API, which rebuilds the resource section and leaves the rest of the
 image byte identical. If the write fails, nothing lands at your chosen path and the status line
 names the failure.
@@ -148,8 +126,7 @@ removes one static indicator that has nothing to do with behaviour.
 ```
 builder.exe --patches--> DiscordRAT.exe --gateway--> Discord --> operator
   (token, guild id,        (net461, x64,            (session channel
-   allow-VM flag,           embedded plugins)        per host)
-   optional loader)
+   allow-VM flag)           embedded plugins)        per host)
 ```
 
 - Gateway. A raw `ClientWebSocket` client against `wss://gateway.discord.gg/?v=10&encoding=json`.
@@ -166,6 +143,21 @@ builder.exe --patches--> DiscordRAT.exe --gateway--> Discord --> operator
 
 ## Changelog Summary
 
+### v1.6.2
+
+- Removed the broken payload encryption feature: `builder/Crypter.cs`, the Encrypt checkbox, the
+  status-strip note and the README section are gone. Payloads are always written as plain patched
+  assemblies.
+- State file reads validate the saved channel id. A corrupted `state.dat` is deleted and the next
+  start opens a fresh session channel.
+- `!kill session-N` resolves through `session-(\d+)`, so tagged channel names still match.
+- The builder update check reports "Update available, but no builder asset found" when a release
+  lacks `builder.exe`, instead of going silent.
+- The channel-offline rename is bounded: a failed Discord call cannot block shutdown.
+- The anti-VM MAC check requires every live adapter to carry a virtual OUI, and WMI-backed checks
+  return false on failure instead of throwing.
+- Both binaries are versioned `1.6.2.0`.
+
 ### v1.6.0
 
 - Session channels carry state and identity: `🟢session-1-NAME` while running,
@@ -173,8 +165,8 @@ builder.exe --patches--> DiscordRAT.exe --gateway--> Discord --> operator
   stripped, falling back to the account name, and capped at 100 characters.
 - The connection notification now reports the local IPv4 address instead of the public one, states
   elevation as True or False, and points at `!startup`.
-- New Encrypt payload option in the builder. AES-256-CBC wrapper with a generated loader and a
-  per-build key. Token patching happens before encryption, never after.
+- New Encrypt payload option in the builder (removed in v1.6.2). AES-256-CBC wrapper with a
+  generated loader and a per-build key.
 - Fixes: response disposal on channel delete, process handles in `!listprocess` are released,
   `getip` returns `unknown` instead of throwing when the network is down, and the unauthorized
   command warning is plain text again.

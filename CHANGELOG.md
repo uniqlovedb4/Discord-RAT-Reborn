@@ -3,6 +3,41 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.6.2
+
+### Removed
+
+- **Payload encryption is gone.** `builder/Crypter.cs` is deleted, its `<Compile Include>` entry is
+  out of `builder/builder.csproj`, the Encrypt checkbox and every reference to it are out of
+  `builder/Form1.cs` and `builder/Form1.Designer.cs`, the status-strip encryption note is gone, and
+  the README section is removed. Payloads are always written as plain patched assemblies.
+- The update prompt no longer advertises a wrapper that no longer exists.
+
+### Fixes
+
+- **State file corruption.** `LoadSessionChannel` validates that `state.dat` holds a Discord
+  snowflake (digits only). A truncated or hand-edited file is deleted and the next start opens a
+  fresh session channel instead of reusing garbage. Read failures take the same path.
+- **`!kill session-N` parsing.** The command now extracts the number with `session-(\d+)`, so a
+  channel whose name carries the status tag, the machine name or both still resolves.
+- **Missing builder asset.** When the latest GitHub release has no `builder.exe` asset, the builder
+  shows "Update available, but no builder asset found" in the status strip and keeps running.
+- **Bounded shutdown.** `MarkSessionInactive` runs the rename inside a `try/finally` and the
+  one-second publish wait inside the `try`; a failed Discord call cannot block `!exit`,
+  `!shutdown`, `!restart` or `!logoff`.
+- **Anti-VM MAC OUI.** The check only triggers when every live adapter carries a virtual OUI. An
+  adapter without a usable MAC breaks the all-virtual rule instead of being skipped. WMI-backed
+  checks catch their own exceptions and report no-hit, so a locked-down WMI provider cannot crash
+  the gate.
+- **`--watchdog` and `!search`.** Neither exists in this fork: `--watchdog` was removed in v1.5.1
+  and no `!search` command was carried. Re-verified against `Main` and the dispatch switch; no
+  code change was needed.
+
+### Verification
+
+- Payload and builder build with `/warnaserror`: 0 warnings, 0 errors.
+- No payload, builder or test binary was executed for this release.
+
 ## v1.6.1
 
 ### Encoding
