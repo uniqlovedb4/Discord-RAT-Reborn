@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -80,12 +80,8 @@ namespace CommandVerifier
         };
 
         /// <summary>
-        /// The 137 dispatch cases in Program.cs, in dispatch order. Payloads carry the arguments
+        /// The 74 dispatch cases in Program.cs, in dispatch order. Payloads carry the arguments
         /// the handler needs; fixtures are created by Program before the pass.
-        ///
-        /// The v1.5.0 additions that only read state run in the main pass. Everything that
-        /// changes state, drives the desktop or moves the pointer is marked Interactive so it
-        /// runs one at a time through --only; a full pass would otherwise fight itself.
         /// </summary>
         public static List<CommandSpec> All()
         {
@@ -164,75 +160,7 @@ namespace CommandVerifier
                 new CommandSpec { Name = "!password", Payload = "!password" },
                 new CommandSpec { Name = "!rootkit", Payload = "!rootkit", AdminOnly = true, TimeoutMs = 90000 },
                 new CommandSpec { Name = "!unrootkit", Payload = "!unrootkit", AdminOnly = true, TimeoutMs = 90000 },
-                new CommandSpec { Name = "!help", Payload = "!help", Proof = ProofKind.Text },
-
-                // ---------------------------------------------------------------- v1.5.0
-                // Read-only: these run in the main pass.
-                new CommandSpec { Name = "!whoami", Payload = "!whoami" },
-                new CommandSpec { Name = "!installed", Payload = "!installed", TimeoutMs = 90000 },
-                new CommandSpec { Name = "!startupstatus", Payload = "!startupstatus" },
-                new CommandSpec { Name = "!startuplist", Payload = "!startuplist" },
-                new CommandSpec { Name = "!recentfiles", Payload = "!recentfiles" },
-                new CommandSpec { Name = "!usb", Payload = "!usb" },
-                new CommandSpec { Name = "!browsers", Payload = "!browsers" },
-                new CommandSpec { Name = "!search", Payload = "!search verify.txt", TimeoutMs = 90000 },
-                new CommandSpec { Name = "!wifilist", Payload = "!wifilist", TimeoutMs = 90000 },
-                new CommandSpec { Name = "!wifipasswords", Payload = "!wifipasswords", TimeoutMs = 120000 },
-                new CommandSpec { Name = "!arp", Payload = "!arp" },
-                new CommandSpec { Name = "!dns", Payload = "!dns" },
-
-                // State-changing or desktop-driving: own run through --only.
-                new CommandSpec { Name = "!killall", Payload = "!killall definitely-not-running", Interactive = true },
-                new CommandSpec { Name = "!sleep", Payload = "!sleep", Interactive = true, Note = "suspends the host" },
-                new CommandSpec { Name = "!rmstartup", Payload = "!rmstartup", Interactive = true, Note = "removes persistence; re-run !startup after" },
-                new CommandSpec { Name = "!disablereg", Payload = "!disablereg", Interactive = true },
-                new CommandSpec { Name = "!enablereg", Payload = "!enablereg", Interactive = true },
-                new CommandSpec { Name = "!open", Payload = "!open {fixtures}\\verify.txt", Interactive = true },
-                new CommandSpec { Name = "!rdp", Payload = "!rdp status", Interactive = true },
-                new CommandSpec { Name = "!watchdog", Payload = "!watchdog", Interactive = true, Note = "leaves a relaunch process behind" },
-                new CommandSpec { Name = "!hideprocess", Payload = "!hideprocess", Interactive = true, AdminOnly = true },
-                new CommandSpec { Name = "!cleanlogs", Payload = "!cleanlogs", Interactive = true, AdminOnly = true, TimeoutMs = 120000 },
-                new CommandSpec { Name = "!protect", Payload = "!protect", Interactive = true, Note = "locks task manager and regedit; undo with !enabletaskmgr / !enablereg" },
-                new CommandSpec { Name = "!copy", Payload = "!copy {fixtures}\\verify.txt {fixtures}\\copied.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!move", Payload = "!move {fixtures}\\tomove.txt {fixtures}\\moved.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!rename", Payload = "!rename {fixtures}\\torename.txt {fixtures}\\renamed.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!mkdir", Payload = "!mkdir {fixtures}\\newdir", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!openfile", Payload = "!openfile {fixtures}\\verify.txt", Interactive = true },
-                new CommandSpec { Name = "!hidefile", Payload = "!hidefile {fixtures}\\hide-me.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!unhidefile", Payload = "!unhidefile {fixtures}\\hide-me.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!attrib", Payload = "!attrib +r {fixtures}\\attr-me.txt", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!screenshare", Payload = "!screenshare 3", Interactive = true, Proof = ProofKind.JpegAttachment, TimeoutMs = 120000 },
-                new CommandSpec { Name = "!setclipboard", Payload = "!setclipboard verify {runid}", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!clipboardmon", Payload = "!clipboardmon 5", Interactive = true, TimeoutMs = 90000 },
-                new CommandSpec { Name = "!record", Payload = "!record 3", Interactive = true, Proof = ProofKind.WavAttachment, TimeoutMs = 90000 },
-                new CommandSpec { Name = "!fakeerror", Payload = "!fakeerror verifier", Interactive = true, Note = "modal box blocks the desktop until dismissed" },
-                new CommandSpec { Name = "!popup", Payload = "!popup 2 verifier", Interactive = true },
-                new CommandSpec { Name = "!volumeup", Payload = "!volumeup", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!volumedown", Payload = "!volumedown", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!mute", Payload = "!mute", Interactive = true, Proof = ProofKind.SideEffectOnly },
-                new CommandSpec { Name = "!monitors_off", Payload = "!monitors_off", Interactive = true, Note = "blanks the display; wake it before the next run" },
-                new CommandSpec { Name = "!showimage", Payload = "!showimage {imageurl}", Interactive = true },
-                new CommandSpec { Name = "!jumpscare", Payload = "!jumpscare", Interactive = true, Note = "full-screen window for three seconds" },
-                new CommandSpec { Name = "!rickroll", Payload = "!rickroll", Interactive = true },
-                new CommandSpec { Name = "!minimiseall", Payload = "!minimiseall", Interactive = true },
-                new CommandSpec { Name = "!desktoptext", Payload = "!desktoptext verifier", Interactive = true, Note = "overlay clears itself after ten seconds" },
-                new CommandSpec { Name = "!shake", Payload = "!shake", Interactive = true },
-                new CommandSpec { Name = "!spamkeys", Payload = "!spamkeys", Interactive = true, Note = "types into whatever holds focus" },
-                new CommandSpec { Name = "!blackscreen", Payload = "!blackscreen", Interactive = true, Note = "five second overlay" },
-                new CommandSpec { Name = "!msgspam", Payload = "!msgspam 2 verifier", Interactive = true },
-                new CommandSpec { Name = "!blocksite", Payload = "!blocksite verify.invalid", Interactive = true, AdminOnly = true },
-                new CommandSpec { Name = "!unblocksite", Payload = "!unblocksite verify.invalid", Interactive = true, AdminOnly = true },
-                new CommandSpec { Name = "!hidetaskbar", Payload = "!hidetaskbar", Interactive = true },
-                new CommandSpec { Name = "!showtaskbar", Payload = "!showtaskbar", Interactive = true },
-                new CommandSpec { Name = "!hidedesktop", Payload = "!hidedesktop", Interactive = true },
-                new CommandSpec { Name = "!showdesktop", Payload = "!showdesktop", Interactive = true },
-                new CommandSpec { Name = "!swap_mouse", Payload = "!swap_mouse", Interactive = true },
-                new CommandSpec { Name = "!unswap_mouse", Payload = "!unswap_mouse", Interactive = true },
-                new CommandSpec { Name = "!cdrom", Payload = "!cdrom open", Interactive = true, Note = "needs a physical drive" },
-                new CommandSpec { Name = "!beep", Payload = "!beep", Interactive = true },
-                new CommandSpec { Name = "!cursor", Payload = "!cursor hide", Interactive = true },
-                new CommandSpec { Name = "!freeze", Payload = "!freeze 2", Interactive = true, AdminOnly = true, Note = "blocks input for two seconds" },
-                new CommandSpec { Name = "!invert", Payload = "!invert", Interactive = true, Note = "run twice to restore" }
+                new CommandSpec { Name = "!help", Payload = "!help", Proof = ProofKind.Text }
             };
         }
 

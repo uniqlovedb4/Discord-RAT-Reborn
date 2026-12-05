@@ -1,6 +1,6 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.5.1-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -25,7 +25,7 @@ Discord RAT Reborn is a command-and-control research implant written in C# for .
 4.6.1. It is controlled from a private Discord server: a small WinForms builder writes your bot
 token and guild id into the payload, and the payload then opens one `session-N` channel per target
 and takes commands as ordinary chat messages. There is no custom protocol, no listener, and no
-inbound port — the implant is a Discord client, and the control plane is Discord's own gateway.
+inbound port â€” the implant is a Discord client, and the control plane is Discord's own gateway.
 
 This is the maintained fork of [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0).
 The original has not been updated since 2022. Reborn ships a fixed gateway with `RESUME` and fatal
@@ -33,8 +33,8 @@ close code handling, embedded and SHA256-pinned plugins, owner-only command acce
 handling on `429`, a concurrent port scanner, allocation-reduced screen streaming, an anti-VM
 pre-flight gate, and a live command verification harness.
 
-The repository is public. From v1.4.0 the releases carry two ready-to-run binaries — `builder.exe`
-and `DiscordRAT.exe` — so no compiler is needed. The source stays in the repository and the
+The repository is public. From v1.4.0 the releases carry two ready-to-run binaries â€” `builder.exe`
+and `DiscordRAT.exe` â€” so no compiler is needed. The source stays in the repository and the
 binaries can be rebuilt from it at any time; see [Build Instructions](#build-instructions).
 
 ## Getting Started
@@ -44,13 +44,13 @@ No coding required. Download `builder.exe` and `DiscordRAT.exe` from the
 same folder, run `builder.exe`, fill in your bot token and guild id, and click **Build Payload**.
 
 1. Create a bot at the [Discord Developer Portal](https://discord.com/developers/applications) and
-   enable **Message Content** under Bot → Privileged Gateway Intents.
+   enable **Message Content** under Bot â†’ Privileged Gateway Intents.
 2. Create a private server and give your own account a role with **Administrator**.
 3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed
    Links and Manage Channels. Turn **Public Bot** off.
 4. Put `builder.exe` and `DiscordRAT.exe` in the same folder. The builder finds the stub next to
    itself; nothing else needs to be installed.
-5. Run `builder.exe`, paste the token and the guild id (right-click the server → Copy Server ID).
+5. Run `builder.exe`, paste the token and the guild id (right-click the server â†’ Copy Server ID).
    **Test Token** proves the token before you build: it answers with the bot name or `Invalid token.`
 6. Optionally tick **Spoof file metadata** and click **Randomize Metadata**.
 7. Click **Build Payload** and choose where to save. A `session-N` channel appears in the server
@@ -58,13 +58,13 @@ same folder, run `builder.exe`, fill in your bot token and guild id, and click *
 
 The builder checks the release feed when it starts. If a newer release exists, **Update to vX.Y.Z**
 appears in the bottom-right of the status strip; one click downloads it, swaps the executable and
-restarts the builder. With no network, no button and no error — the current build just runs.
+restarts the builder. With no network, no button and no error â€” the current build just runs.
 
 ## Metadata Spoofing
 
 A payload built straight from source carries its own version resource: `FileDescription = Discord
 RAT Reborn`, `OriginalFilename = DiscordRAT.exe`. That string is one of the cheapest things an
-analyst or an automated triage pipeline reads, because it needs no execution — a scanner opens the
+analyst or an automated triage pipeline reads, because it needs no execution â€” a scanner opens the
 file, reads the resource, and has a verdict before anything runs.
 
 The builder rewrites the `RT_VERSION` resource of the compiled payload, so the file properties
@@ -79,8 +79,8 @@ sheet and Task Manager show whatever you put in the fields:
 | `OriginalFilename` | The name recorded inside the resource, independent of the file on disk |
 | `FileVersion` / `ProductVersion` | The numeric version, also written into the fixed version block |
 
-**Randomize Metadata** fills every field with a boring, real-world value — `Windows Host Process`,
-`Microsoft Corporation`, `10.0.19041.1` and so on — and matches `OriginalFilename` to your output
+**Randomize Metadata** fills every field with a boring, real-world value â€” `Windows Host Process`,
+`Microsoft Corporation`, `10.0.19041.1` and so on â€” and matches `OriginalFilename` to your output
 name. Every field stays editable, so a specific build number or product line can be typed by hand.
 
 The rewrite runs after the token and guild patch and before the file is moved to the path you
@@ -99,7 +99,7 @@ mechanism.
 ## Architecture
 
 ```
-builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ──> operator
+builder.exe â”€â”€patchesâ”€â”€> DiscordRAT.exe â”€â”€gatewayâ”€â”€> Discord â”€â”€> operator
    (token, guild id,       (net461, x64,           (session-N
     allow-VM flag)          embedded plugins)        channel per host)
 ```
@@ -108,12 +108,12 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
   IDENTIFY uses `33281` = `GUILDS | GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT`. Heartbeat
   `op 1` runs on the interval Discord supplies, `op 7` triggers a reconnect, and `RESUME` (`op 6`)
   keeps the session across a drop. Retryable close codes back off 1/2/4/8/16/32/60 s with jitter;
-  fatal codes (`4004` and the `4010`–`4014` family) stop instead of looping.
+  fatal codes (`4004` and the `4010`â€“`4014` family) stop instead of looping.
 - **Session channels.** On first start the implant creates `session-N` in the guild and writes the
-  id to `%APPDATA%\Microsoft\Windows\state.dat`. Every later start — including the relaunch
-  `!rootkit` performs — reuses that channel when it still exists, so the operator's window never
+  id to `%APPDATA%\Microsoft\Windows\state.dat`. Every later start â€” including the relaunch
+  `!rootkit` performs â€” reuses that channel when it still exists, so the operator's window never
   goes silent. Deleting `state.dat` forces a fresh channel.
-- **Command dispatch.** One `switch` over the message text, 137 cases. Uploads arrive as message
+- **Command dispatch.** One `switch` over the message text, 74 cases. Uploads arrive as message
   attachments; replies carry text, embeds, or an attached file. The payload does not depend on
   Discord.Net.
 - **Authorization.** Only the application owner's user id is accepted. A message from anyone else
@@ -122,19 +122,34 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
 - **Plugins.** Five assemblies are embedded resources of the payload and passed through a SHA256
   check before `Assembly.Load`: password stealer, token grabber, webcam, rootkit, rootkit unloader.
   A missing resource or a hash mismatch is reported by name, not as a traceback.
-- **Anti-VM gate.** `AntiVm.cs` runs before anything else in `Main`. Ten checks — CPUID hypervisor
+- **Anti-VM gate.** `AntiVm.cs` runs before anything else in `Main`. Ten checks â€” CPUID hypervisor
   bit, CPUID signature, WMI manufacturer/model, WMI BIOS, MAC OUI, guest registry keys, guest
-  processes, guest driver files, RDTSC timing, GPU secondary — produce a verdict on two or more
+  processes, guest driver files, RDTSC timing, GPU secondary â€” produce a verdict on two or more
   primary hits, or one primary hit plus the GPU check. On a hit with no override the process calls
   `Environment.Exit(0)`: no console output, no file, no network, nothing for a sandbox to grade.
 
 ## Changelog Summary
 
+### v1.5.1
+
+- **Command expansion reverted.** The dispatch surface is back to the stable 74 commands from
+  v1.4.0. `Discord rat/CommandsExtra.cs` is gone, the 63 cases are out of the switch, and the
+  `--watchdog` branch is out of `Main`.
+- **Sandbox gate kept.** `AntiVm.IsSandbox` and the combined VM/sandbox verdict in `Main` are
+  unchanged from v1.5.0.
+- **Builder kept.** The auto-updater, **Test Token**, the status strip and the 450x500 layout are
+  unchanged from v1.5.0.
+- Both binaries are versioned `1.5.1.0`.
+
+> **Note on v1.5.0.** v1.5.1 reverts the 137-command expansion from v1.5.0 to ensure maximum
+> stability. The v1.5.0 command expansion is available in the git history but is not recommended
+> for production.
+
 ### v1.5.0
 
 - **Sixty-three new commands.** The dispatch surface goes from 74 to 137 cases. System control,
-  file management, capture, interaction and network groups, all reachable with the same `!` prefix
-  and listed in the [command table](#command-table).
+  file management, capture, interaction and network groups, all reachable with the same `!` prefix.
+  **Reverted in v1.5.1**; the handlers live in the v1.5.0 tag and are not part of this release.
 - **Sandbox gate.** `AntiVm.IsSandbox` closes the gap the hypervisor checks leave: account names,
   host names, guest tools, working directories and all-virtual MAC sets. Strong hits are fatal
   alone; the short-uptime and still-cursor signals are fatal only together.
@@ -185,7 +200,7 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
   settings literals instead of two, baking the override into the payload.
 - **Session channel persistence.** `state.dat` keeps `session-N` across restarts, which fixes the
   silent-channel bug after a `!rootkit` relaunch.
-- **Live command verification harness.** `tests/CommandVerifier` posts all 137 commands, waits on the
+- **Live command verification harness.** `tests/CommandVerifier` posts all 74 commands, waits on the
   gateway, proves each reply against host state (attachment magic bytes, filesystem, registry,
   Core Audio scalar, real process ids) and writes a JSON report. `tests/AntiVmTests` requires the
   gate to agree with WMI `HypervisorPresent`.
@@ -205,12 +220,12 @@ See [CHANGELOG.md](CHANGELOG.md) for the full entry and for v1.2.0.
 
 ## Build Instructions
 
-You do not need any of this to use the tool — the release binaries are enough. This section is for
+You do not need any of this to use the tool â€” the release binaries are enough. This section is for
 rebuilding them from source.
 
 Requirements: Windows 10 or 11 x64, the .NET Framework 4.6.1 targeting pack (Visual Studio 2019 with
 **.NET desktop development**, or the 4.6.1 developer pack), and the .NET SDK if you prefer
-`dotnet build`. A C++ toolset is optional — it only adds the CPUID shim.
+`dotnet build`. A C++ toolset is optional â€” it only adds the CPUID shim.
 
 Payload (the implant):
 
@@ -266,13 +281,13 @@ Discord.
 ## Deployment
 
 1. Create an application and bot at the [Discord Developer Portal](https://discord.com/developers/applications).
-   Reset the token and enable **Message Content** under Bot → Privileged Gateway Intents.
+   Reset the token and enable **Message Content** under Bot â†’ Privileged Gateway Intents.
 2. Create a private server, clear `@everyone` permissions, and give your own account a role with
    **Administrator**.
 3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed
    Links and Manage Channels. Turn **Public Bot** off.
 4. Build the payload, then run `builder.exe`, paste the bot token and the guild id (right-click the
-   server → Copy Server ID), and click **Build**. A save dialog asks where to write the payload;
+   server â†’ Copy Server ID), and click **Build**. A save dialog asks where to write the payload;
    cancelling writes nothing.
 5. Run the payload on the target. A `session-N` channel appears; type `!help` there.
 6. Use `!exit` to remove persistence and stop, or `!kill <session-N|all>` to delete channels.
@@ -290,7 +305,7 @@ for anything you deploy. The check list and the verdict logic are in [AUDIT.md](
 
 **Why the sandbox gate exists.** A hypervisor is only half the story: Cuckoo, CAPE, Joe Sandbox and
 the vendor farms run on bare metal as often as not. `AntiVm.IsSandbox` runs after the hypervisor
-checks come back clean and looks for the other half — the account names, host names, guest tools,
+checks come back clean and looks for the other half â€” the account names, host names, guest tools,
 working directories and MAC ranges those farms use. A strong hit is fatal on its own. The two weak
 signals, a machine younger than five minutes and a cursor that did not move for two seconds, are
 fatal only together: either one alone would kill the payload on a freshly booted real desktop, and
@@ -298,14 +313,13 @@ the mouse probe only runs when the uptime is short, so a normal launch pays noth
 exits `0` with no console, no file and no network. `RAT_ALLOW_VM=1` bypasses both gates and logs the
 reason once to `%APPDATA%\Microsoft\Windows\rat.log`.
 
-**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender`, `!uacbypass`, `!hideprocess`,
-`!cleanlogs`, `!freeze`, `!blocksite` and `!unblocksite` need an elevated payload. Started unelevated
-they answer `You dont have admin!` by design; the verifier reports them `SKIP: not elevated` rather
-than `FAIL`.
+**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender` and `!uacbypass` need an
+elevated payload. Started unelevated they answer `You dont have admin!` by design; the verifier
+reports them `SKIP: not elevated` rather than `FAIL`.
 
 ## Command Table
 
-137 commands, grouped. Every row maps to one `case` label in `Program.cs`.
+74 commands, grouped. Every row maps to one `case` label in `Program.cs`.
 
 ### Reconnaissance
 
@@ -421,90 +435,9 @@ than `FAIL`.
 | `!logoff` | Log the current user off |
 | `!bluescreen` | Trigger a bug check through `NtRaiseHardError` |
 
-### System control
-
-| Command | Description |
-|---|---|
-| `!whoami` | Account, SID, elevation state, integrity level and token privileges |
-| `!killall <name>` | Kill every process with that name, 64 process ceiling |
-| `!installed` | Installed programs from the three uninstall roots |
-| `!sleep` | Suspend the machine |
-| `!rmstartup` | Remove the Run value and the scheduled task |
-| `!disablereg` / `!enablereg` | Toggle the registry editor policy |
-| `!startupstatus` | Whether both persistence mechanisms are live |
-| `!startuplist` | Run keys, startup folders and the payload task |
-| `!cleanlogs` | Clear ten event logs, admin required |
-| `!protect` | Task Manager and registry editor locked in one call |
-| `!hideprocess` | Add the payload to the rootkit hide list, admin required |
-| `!watchdog` | Relaunch the payload when this process exits, one level only |
-| `!open <path\|url>` | Open a file, folder or URL through the shell |
-| `!openfile <path>` | Same handler, named for the file case |
-| `!rdp on\|off\|status\|port <n>` | Remote Desktop switch, firewall rule and listener port |
-
-### File management
-
-| Command | Description |
-|---|---|
-| `!copy <src> <dst>` | Copy, overwriting the destination |
-| `!move <src> <dst>` | Move, replacing an existing destination |
-| `!rename <old> <new>` | Rename in place |
-| `!mkdir <path>` | Create a directory and any missing parents |
-| `!search <pattern>` | Breadth-first file search, depth 6, 100 hits, 30 second ceiling |
-| `!hidefile` / `!unhidefile` | Set or clear Hidden+System |
-| `!attrib +h +s <path>` | Attribute changes in the `attrib` syntax |
-
-### Capture
-
-| Command | Description |
-|---|---|
-| `!screenshare <seconds>` | One JPEG per second, 30 frame ceiling |
-| `!record <seconds>` | Default microphone to a 16 kHz mono WAV, 30 second ceiling |
-| `!setclipboard <text>` | Write text to the clipboard |
-| `!clipboardmon [seconds]` | Report distinct clipboard values, 60 second / 20 entry ceiling |
-| `!recentfiles` | Recent shortcuts and the `RecentDocs` key |
-| `!usb` | USB-attached PnP devices |
-| `!browsers` | Installed browsers resolved through App Paths |
-
-### Interaction
-
-| Command | Description |
-|---|---|
-| `!fakeerror <text>` | Modal error box |
-| `!popup <n> <text>` | Up to 20 information boxes |
-| `!msgspam <n> <text>` | Same, warning icon |
-| `!volumeup` / `!volumedown` | Five media-key volume steps |
-| `!mute` | Toggle system mute |
-| `!monitors_off` | Power the monitors off |
-| `!showimage <url>` | Download and open an image |
-| `!jumpscare [url]` | Full-screen flash with sound, drawn frame when no URL |
-| `!rickroll` | Open the video |
-| `!minimiseall` | Win+D |
-| `!desktoptext <text>` | Text overlay for ten seconds |
-| `!blackscreen` | Black overlay for five seconds |
-| `!shake` | Shake the cursor |
-| `!spamkeys` | Sixty random keys over three seconds |
-| `!blocksite` / `!unblocksite` | Edit the hosts file, admin required |
-| `!hidetaskbar` / `!showtaskbar` | Toggle the taskbar |
-| `!hidedesktop` / `!showdesktop` | Toggle desktop icons |
-| `!swap_mouse` / `!unswap_mouse` | Swap the primary mouse buttons |
-| `!cdrom open\|close` | CD tray through MCI |
-| `!beep` | Three-tone system beep |
-| `!cursor hide\|show` | Hide or show the cursor |
-| `!freeze <seconds>` | Block keyboard and mouse, 120 second ceiling, admin required |
-| `!invert` | Invert screen colours, run again to restore |
-
-### Network
-
-| Command | Description |
-|---|---|
-| `!wifilist` | Visible networks and BSSIDs |
-| `!wifipasswords` | Saved profiles with clear-text keys, 20 profile ceiling |
-| `!arp` | ARP table |
-| `!dns [flush]` | DNS resolver cache, or flush it |
-
 ## Troubleshooting
 
-Full tables — build, gateway and auth, anti-VM, plugins, persistence — are in
+Full tables â€” build, gateway and auth, anti-VM, plugins, persistence â€” are in
 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). The five that come up first:
 
 | Symptom | Cause | Fix |
@@ -512,7 +445,7 @@ Full tables — build, gateway and auth, anti-VM, plugins, persistence — are i
 | Payload exits immediately: no window, no Discord connection, no log | The anti-VM gate detected a hypervisor and called `Environment.Exit(0)` silently, by design | Run on bare metal, or set `RAT_ALLOW_VM=1` in the same session that starts the payload, or tick **Allow VM (testing only)** in the builder |
 | `!volume` reports `SKIP: no audio endpoint` | No default render endpoint on the host | Expected on a machine with no audio device. `!volume` needs an active endpoint; install or enable one |
 | `!rootkit` answers `You dont have admin!` | The payload is not elevated | Start the payload from an elevated context. The verifier reports this as `SKIP: not elevated` |
-| Bot is online but every command is ignored | `MESSAGE_CONTENT` is not actually granted, even with the portal toggle on | Enable it under Bot → Privileged Gateway Intents **and** rebuild from v1.3.0 source, which identifies with `33281`. Before v1.3.0 the payload asked for `32767` and received empty content |
+| Bot is online but every command is ignored | `MESSAGE_CONTENT` is not actually granted, even with the portal toggle on | Enable it under Bot â†’ Privileged Gateway Intents **and** rebuild from v1.3.0 source, which identifies with `33281`. Before v1.3.0 the payload asked for `32767` and received empty content |
 | `401 Unauthorized` on every REST call | Stale or malformed token, usually whitespace from copy-paste, or a reset token still in the binary | Paste the token again and rebuild. A token reset invalidates every payload built with the old one |
 
 ## Requirements

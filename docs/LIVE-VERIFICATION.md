@@ -1,3 +1,25 @@
+# Live verification - v1.5.1
+
+Status: **static verification only. No payload, verifier or builder was executed.**
+
+v1.5.1 is a source and documentation revert, so there is no command pass to record:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Payload builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Builder builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Verifier builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Dispatch surface | pass | 74 `case "!` labels in `Program.cs` |
+| Verifier spec coverage | pass | 74 `CommandSpec` entries in `Commands.cs` |
+| Sandbox gate retained | pass | `Main` still calls `AntiVm.IsVirtualized` and `AntiVm.IsSandbox` |
+| Builder updater retained | pass | `builder/Updater.cs` present, compiled into `builder.exe` |
+| `CommandsExtra.cs` | removed | file deleted, `<Compile Include>` entry gone |
+| `--watchdog` | removed | no reference left in `Program.cs` |
+
+The last live command pass on a real bot and a real machine was recorded for v1.3.0 further down.
+Nothing in this release changes a handler that pass exercised.
+
+---
 # Live verification - v1.5.0
 
 Status: **static verification only. No live pass was run for this version.**

@@ -3,7 +3,50 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.5.1
+
+Stability revert. The v1.5.0 command expansion is out; the sandbox gate and the builder upgrades
+stay.
+
+### Reverted
+
+- **The 63 new commands are gone.** `Discord rat/CommandsExtra.cs` is deleted, its
+  `<Compile Include>` entry is removed from `Discord rat.csproj`, and the 63 `case "!..."`
+  labels are out of the dispatch switch in `Program.cs`. The switch is back to the 74 commands
+  that shipped in v1.4.0.
+- **`--watchdog` is out of `Main`.** The branch and the relaunch it drove were part of the same
+  change set.
+- **`helpmenu` is back to the 74-command text.**
+- **The verifier is back to 74 specs.** `tests/CommandVerifier/Commands.cs` no longer carries the
+  63 additions, and the fixture files and `{imageurl}` placeholder those specs needed are gone from
+  `tests/CommandVerifier/Program.cs`.
+- The v1.5.0 command set is preserved in the `v1.5.0` tag and in the commit history. It is not part
+  of this release and is not recommended for production.
+
+### Retained
+
+- **Sandbox evasion.** `AntiVm.IsSandbox` and every check behind it are unchanged: sandbox account
+  and host names, guest tools, the working directories Cuckoo and friends mount, an all-virtual MAC
+  set, and the short-uptime plus still-cursor pair. The combined VM/sandbox verdict in `Main` still
+  runs before the gateway opens and still exits `0` silently on a hit.
+- **Builder auto-updater.** `builder/Updater.cs` is unchanged: GitHub latest-release check,
+  four-component version comparison, download to temp and a generated batch swap after the builder
+  exits. The **Update to vX.Y.Z** button, **Test Token**, the status strip and the 450x500 layout are
+  all unchanged from v1.5.0.
+- Both binaries are versioned `1.5.1.0`.
+
+### Verification
+
+- Payload, builder and verifier all build with `/warnaserror`: 0 warnings, 0 errors.
+- The dispatch switch counts 74 `case "!` labels.
+- `Main` still calls `AntiVm.IsVirtualized` and `AntiVm.IsSandbox`.
+- No payload, verifier or builder was executed for this release; it is a source and documentation
+  change only.
+
 ## v1.5.0
+
+> **Superseded by v1.5.1.** The command expansion described below was reverted. The sandbox gate
+> and the builder upgrades were kept.
 
 ### Commands
 

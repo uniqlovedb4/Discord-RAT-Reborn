@@ -329,7 +329,6 @@ namespace CommandVerifier
                 .Replace("{username}", Environment.UserName)
                 .Replace("{datemonth}", DateTime.Now.ToString("MM"))
                 .Replace("{fileurl}", config.LocalBaseUrl + "serve/verify.png")
-                .Replace("{imageurl}", config.LocalBaseUrl + "serve/verify.png")
                 .Replace("{exeurl}", config.LocalBaseUrl + "serve/verify.cmd");
         }
 
@@ -1007,11 +1006,6 @@ namespace CommandVerifier
             File.WriteAllBytes(Path.Combine(dir, "verify.db"), Encoding.ASCII.GetBytes("not a database " + config.RunId));
             Directory.CreateDirectory(Path.Combine(dir, "tree"));
             File.WriteAllText(Path.Combine(dir, "tree", "nested.txt"), "nested " + config.RunId);
-            // v1.5.0 file commands need sources that exist and targets that do not
-            File.WriteAllText(Path.Combine(dir, "tomove.txt"), "move " + config.RunId);
-            File.WriteAllText(Path.Combine(dir, "torename.txt"), "rename " + config.RunId);
-            File.WriteAllText(Path.Combine(dir, "hide-me.txt"), "hide " + config.RunId);
-            File.WriteAllText(Path.Combine(dir, "attr-me.txt"), "attr " + config.RunId);
         }
 
         private static byte[] OnePixelPng()
