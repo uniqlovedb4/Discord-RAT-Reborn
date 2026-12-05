@@ -25,7 +25,7 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.X509
 		: Asn1Encodable
 	{
 		/**
-		* Rechtsanw�ltin
+		* Rechtsanw-ltin
 		*/
 		public static readonly DerObjectIdentifier Rechtsanwltin = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".1");
@@ -55,13 +55,13 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.X509
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".5");
 
 		/**
-		* Steuerbevollm�chtigte
+		* Steuerbevollm-chtigte
 		*/
 		public static readonly DerObjectIdentifier Steuerbevollmchtigte = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".6");
 
 		/**
-		* Steuerbevollm�chtigter
+		* Steuerbevollm-chtigter
 		*/
 		public static readonly DerObjectIdentifier Steuerbevollmchtigter = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".7");
@@ -103,31 +103,31 @@ namespace Org.BouncyCastle.Asn1.IsisMtt.X509
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".13");
 
 		/**
-		* Wirtschaftspr�ferin
+		* Wirtschaftspr-ferin
 		*/
 		public static readonly DerObjectIdentifier Wirtschaftsprferin = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".14");
 
 		/**
-		* Wirtschaftspr�fer
+		* Wirtschaftspr-fer
 		*/
 		public static readonly DerObjectIdentifier Wirtschaftsprfer = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".15");
 
 		/**
-		* Vereidigte Buchpr�ferin
+		* Vereidigte Buchpr-ferin
 		*/
 		public static readonly DerObjectIdentifier VereidigteBuchprferin = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".16");
 
 		/**
-		* Vereidigter Buchpr�fer
+		* Vereidigter Buchpr-fer
 		*/
 		public static readonly DerObjectIdentifier VereidigterBuchprfer = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".17");
 
 		/**
-		* Patentanw�ltin
+		* Patentanw-ltin
 		*/
 		public static readonly DerObjectIdentifier Patentanwltin = new DerObjectIdentifier(
 			NamingAuthority.IdIsisMttATNamingAuthoritiesRechtWirtschaftSteuern + ".18");

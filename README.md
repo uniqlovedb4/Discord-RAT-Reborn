@@ -1,18 +1,30 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-## Legal Disclaimer and Acceptable Use
+## Disclaimer
 
-This software is published for research, education and authorised testing. Run it only on machines
-you own or have written permission to test. The authors take no responsibility for use that breaks
-local law or someone else's terms of service. By downloading or building this project you accept
-that responsibility yourself.
+This repository is provided for educational and security-research purposes only.
+It demonstrates Discord-C2 architecture, WebSocket gateway handling, and Windows persistence
+techniques for the purpose of understanding and defending against them.
+The author does not condone, encourage, or take responsibility for any unauthorized or unlawful
+use. Running this code against systems you do not own or have explicit written permission to test
+is illegal in most jurisdictions.
 
 If you do not agree to these terms, do not use this software.
+
+## Terms of Service
+
+This project uses Discord as a control channel. Discord's Terms of Service prohibit spam, abuse,
+automation that harasses users, and any attempt to evade their rate limits or enforcement. Using
+this tool for any of those things will get the bot token revoked and the owning account terminated.
+That outcome is not a bug in this repository and cannot be appealed through it.
+
+Rate limiting is enforced client side (see [Rate Limits](#rate-limits)) so an accidental burst does
+not become abuse. That is a safety margin, not a licence to run a flood.
 
 ## Project Overview
 
@@ -58,13 +70,20 @@ restarts the builder. With no network there is no button and no error; the curre
 Each host gets one channel named after its state and identity:
 
 ```
-🟢session-1-DESKTOP-4F2L9     payload is running
-⭕session-1-DESKTOP-4F2L9     payload called !exit
+🟢session-1-JohnDoe     payload is running on a machine that looks real
+🟡session-1-JohnDoe     payload is running, but the host looks like a fresh analysis machine
+⭕session-1-JohnDoe     payload called !exit, !shutdown, !restart or !logoff
 ```
 
-The tag is the computer name with anything Discord rejects stripped out. If the computer name is
-shorter than five characters, the account name is used instead. The whole name is capped at 100
-characters, which is Discord's limit, and the suffix is trimmed before the tag is.
+The name is the account name with anything Discord rejects stripped out. If that cleans down to
+nothing, the computer name is used instead. The whole name is capped at 100 characters, which is
+Discord's limit, and the suffix is trimmed before the tag is.
+
+A yellow tag is set at creation when the host has been up for less than five minutes and the cursor
+did not move during a two second probe. That is the profile of a sample that was just dropped into a
+fresh VM, so the operator gets a hint instead of a false alarm: the session still works normally. A
+payload that survives thirty minutes promotes itself to green without any input, and a payload that
+starts on a host that has since been up longer than five minutes promotes on the spot.
 
 When the channel is created the payload posts one notification:
 
@@ -141,7 +160,38 @@ builder.exe --patches--> DiscordRAT.exe --gateway--> Discord --> operator
 - State. The session channel id lives in `%APPDATA%\Microsoft\Windows\state.dat`. The anti-VM
   override reason is logged to `rat.log` in the same folder.
 
+## Rate Limits
+
+Discord publishes three headers on every REST response: `X-RateLimit-Remaining`,
+`X-RateLimit-Reset-After` and `X-RateLimit-Bucket`. The payload reads all three. When a bucket is
+empty, or a request comes back `429`, every later request is held until the reset plus a 500 ms
+buffer, so the next call lands after Discord has refilled the bucket instead of bouncing off it.
+
+On top of the per-bucket signal there is a token-wide ceiling of 50 requests per rolling second.
+The limiter keeps a timestamp queue and blocks any request that would exceed it. That is what keeps
+a burst of screen frames, a `!ghost` stream or a folder upload from turning into a temporary ban.
+
+The connection notice is sent with `allowed_mentions: {"parse": []}`, so the `@everyone` in the text
+renders as text and notifies nobody. Mentioning everyone once per host is noise; the channel itself
+is the notification.
+
 ## Changelog Summary
+
+### v1.7.0
+
+- Session channels are named after the account instead of the machine: `🟢session-1-JohnDoe`.
+  The machine name is still the fallback when the account name cleans down to nothing.
+- New yellow state for a host that looks like a fresh analysis machine. It is set at creation when
+  the uptime is under five minutes and the cursor sat still for two seconds, and it is promoted to
+  green automatically after thirty minutes, or on the next launch once the host has been up longer.
+- The connection notice no longer pings everyone. The text still shows `@everyone`, the
+  `allowed_mentions` object suppresses the notification.
+- Rate limit handling now reads `X-RateLimit-Remaining`, `X-RateLimit-Reset-After` and
+  `X-RateLimit-Bucket` on every response and enforces a token-wide ceiling of 50 requests per
+  rolling second. `429` waits use the documented `retry_after` plus a 500 ms buffer.
+- README carries a dual-use disclaimer, a Terms of Service warning and a link to the new
+  `SECURITY.md`.
+- Both binaries are versioned `1.7.0.0`.
 
 ### v1.6.2
 

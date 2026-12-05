@@ -135,7 +135,7 @@ namespace Org.BouncyCastle.Crypto.Engines
                     BigInteger rInv = BigIntegers.ModOddInverse(m, r);
                     result = blindedResult.Multiply(rInv).Mod(m);
 
-                    // defence against Arjen Lenstra’s CRT attack
+                    // defence against Arjen Lenstra-s CRT attack
                     if (!input.Equals(result.ModPow(e, m)))
                         throw new InvalidOperationException("RSA engine faulty decryption/signing detected");
                 }

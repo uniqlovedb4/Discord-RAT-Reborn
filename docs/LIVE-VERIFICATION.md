@@ -1,4 +1,31 @@
+# Live verification - v1.7.0
+
+Status: **static verification only. No payload, verifier or builder was executed.**
+
+v1.7.0 changes channel naming, adds a suspicious state and a rate limiter, so the command surface
+is untouched but the startup path changed. There is no live pass to record:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Payload builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Builder builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Verifier builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Dispatch surface | pass | 74 `case "!` labels in `Program.cs` |
+| Verifier spec coverage | pass | 74 `CommandSpec` entries in `Commands.cs` |
+| Username naming | pass | `SessionDisplayName` reads `Environment.UserName` first, falls back to `Environment.MachineName` |
+| Suspicious environment | pass | `AntiVm.IsSuspiciousEnvironment` requires uptime under five minutes and a still cursor |
+| Yellow state | pass | `SessionState.Suspicious` selects the yellow tag at creation and on a reuse |
+| Auto promotion | pass | `PromoteSuspiciousSession` waits 30 minutes and renames only while the state is still Suspicious |
+| Mention suppression | pass | `Send_message(..., false)` adds `allowed_mentions: {"parse": []}` |
+| Rate limiter | pass | `DiscordLimiter` wraps every Discord REST call in `Program.cs` |
+| Live command pass | **not run** | no valid bot token; the token in the tree answers `401 Unauthorized` |
+
+The next live pass needs a fresh token. Run `CommandVerifier --launch <payload>` with
+`RAT_VERIFY=1` on a test host, then record the output below this entry.
+
+---
 # Live verification - v1.5.1
+
 
 Status: **static verification only. No payload, verifier or builder was executed.**
 

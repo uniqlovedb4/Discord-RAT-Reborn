@@ -1,7 +1,7 @@
 // AForge Direct Show Library
 // AForge.NET framework
 //
-// Copyright © Andrew Kirillov, 2007
+// Copyright - Andrew Kirillov, 2007
 // andrew.kirillov@gmail.com
 //
 
@@ -52,7 +52,7 @@ namespace AForge.Video.DirectShow.Internals
         /// </summary>
         /// 
         /// <param name="timeout">Duration of the time-out, in milliseconds, or INFINITE to specify an infinite time-out.</param>
-        /// <param name="filterState">Ìariable that receives a member of the <b>FILTER_STATE</b> enumeration.</param>
+        /// <param name="filterState">-ariable that receives a member of the <b>FILTER_STATE</b> enumeration.</param>
         /// 
         /// <returns>Return's <b>HRESULT</b> error code.</returns>
         /// 

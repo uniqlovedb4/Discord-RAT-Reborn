@@ -3,7 +3,53 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.7.0
+
+### Presence tracking
+
+- Channel names are built from `Environment.UserName` first, sanitised to alphanumerics, with
+  `Environment.MachineName` as the fallback when the account name cleans down to nothing.
+  Example: `🟢session-1-JohnDoe`.
+- Three states instead of two. Green is a normal live session, yellow is a live session on a host
+  that looks like a fresh analysis machine, hollow is a deliberate shutdown.
+- Yellow is chosen at creation by `AntiVm.IsSuspiciousEnvironment()`: uptime under five minutes and
+  a cursor that did not move across a two second `GetCursorPos` probe. A host that has been up
+  longer is never yellow.
+- Promotion is automatic. A background task waits thirty minutes and, if the channel is still
+  yellow and the session is still the same one, renames it to green. A restart that finds the host
+  has been up longer promotes immediately instead of waiting.
+- The rename path is shared with the existing offline marker, so a failed PATCH is logged and never
+  blocks the session.
+
+### Mentions
+
+- `Send_message` takes an `allowMentions` flag. The connection notice passes false, which adds
+  `allowed_mentions: {"parse": []}` to the v9 payload: the text renders, nobody is notified.
+
+### Rate limits
+
+- New `DiscordLimiter` reads `X-RateLimit-Remaining`, `X-RateLimit-Reset-After` and
+  `X-RateLimit-Bucket` from every response, parks later requests until the bucket resets, and adds
+  a 500 ms buffer so the next call lands after the refill.
+- A token-wide ceiling of 50 requests per rolling second is enforced with a timestamp queue. Every
+  message, upload, channel create, rename and delete goes through it.
+- `429` handling still honours the documented `retry_after` and now adds the same 500 ms buffer.
+- Attachment uploads dispose their multipart body; the previous code left the form to the finalizer.
+
+### Legal
+
+- README carries the dual-use disclaimer and a Terms of Service warning, plus a `Rate Limits`
+  section that explains the client-side throttling.
+- New `SECURITY.md` with an abuse and vulnerability contact: open an issue.
+
+### Verification
+
+- Payload and builder build with `/warnaserror`: 0 warnings, 0 errors.
+- Dispatch switch: 74 `case "!` labels, unchanged.
+- No payload, verifier or builder was executed for this release.
+
 ## v1.6.2
+
 
 ### Removed
 

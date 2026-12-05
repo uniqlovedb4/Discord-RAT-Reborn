@@ -365,6 +365,23 @@ namespace Discord_rat
             return false;
         }
 
+        /// <summary>
+        /// Softer cousin of <see cref="IsSandbox"/>: true when this launch might be an analyst's
+        /// first look, false when the host has been up long enough to be a real desktop.
+        ///
+        /// Only the short-uptime signal is used here, because this answer decides a channel
+        /// colour rather than a process exit and a false positive is survivable. A machine that
+        /// booted more than five minutes ago is never suspicious. Under five minutes, the cursor
+        /// gets a two second probe: if the operator moved it, the machine is in use and the
+        /// answer is false. A locked-down input API counts as no movement, which is the cautious
+        /// direction here.
+        /// </summary>
+        public static bool IsSuspiciousEnvironment()
+        {
+            if (Environment.TickCount < 0 || Environment.TickCount >= 300000) return false;
+            return Safe(MouseStill);
+        }
+
         /// <summary>Every strong sandbox check that hit, in evaluation order.</summary>
         public static List<string> SandboxHits()
         {

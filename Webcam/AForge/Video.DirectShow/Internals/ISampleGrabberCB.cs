@@ -1,7 +1,7 @@
 // AForge Direct Show Library
 // AForge.NET framework
 //
-// Copyright © Andrew Kirillov, 2007
+// Copyright - Andrew Kirillov, 2007
 // andrew.kirillov@gmail.com
 //
 
@@ -32,7 +32,7 @@ namespace AForge.Video.DirectShow.Internals
         int SampleCB( double sampleTime, IntPtr sample );
 
         /// <summary>
-        /// Callback method that receives a pointer to the sample bufferþ
+        /// Callback method that receives a pointer to the sample buffer-
         /// </summary>
         /// 
         /// <param name="sampleTime">Starting time of the sample, in seconds.</param>
