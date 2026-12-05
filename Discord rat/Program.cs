@@ -797,9 +797,11 @@ namespace Discord_rat
                 await RenameSessionChannel(ChannelId, FormatSessionChannel(sessionNumber, false));
                 await Task.Delay(1000);
             }
-            finally
+            catch (Exception error)
             {
-                // nothing to release; the process exits right after this returns
+                // a dead gateway or a cancelled delay must never stop !exit, !shutdown,
+                // !restart or !logoff from running; the tag is cosmetic
+                Log("inactive rename skipped: " + error.Message);
             }
         }
         /// <summary>

@@ -45,7 +45,7 @@ No coding required.
    itself; nothing else needs to be installed.
 5. Run `builder.exe`, paste the token and the guild id (right click the server, Copy Server ID).
    Test Token proves the token before you build: it answers with the bot name or Invalid token.
-6. Optionally tick Spoof file metadata and click Randomize Metadata, or tick Encrypt payload.
+6. Optionally tick Spoof file metadata and click Randomize Metadata.
 7. Click Build Payload and choose where to save. A session channel appears in the server once the
    payload runs there. Type `!help` in it.
 
