@@ -1,6 +1,11 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](#changelog-summary)
+## Release History
+
+v1.0.0 is the first stable release. All previous versions (v1.8.0 and below) have been
+reclassified as beta releases and retagged to v0.x.x.
+
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -207,7 +212,19 @@ is the notification.
 
 ## Changelog Summary
 
-### v1.8.0
+### v1.0.0
+
+- First stable release. Same codebase as the final beta (v0.8.0), with the version reset to
+  `1.0.0.0` and the release history renumbered.
+- Power-state tracking: `state.dat` stores the channel id and tag, writes through a temporary file,
+  restores an `Inactive` channel to green on the next start, and keeps a green channel green across
+  a sudden power loss.
+- Username-based channel naming and a sanitised connection notice.
+- Silent `@everyone` through `allowed_mentions`.
+- Global rate limiter plus the per-channel rename throttle and `retry_after` handling.
+- 74 commands, unchanged.
+
+### v0.8.0
 
 - `state.dat` now stores the channel id and its tag (`Active`, `Suspicious`, `Inactive`) and writes
   through a temporary file, so a power loss cannot leave a half written line.
@@ -220,7 +237,7 @@ is the notification.
   body. Throttled renames are logged and skipped instead of blocking shutdown.
 - Both binaries are versioned `1.8.0.0`.
 
-### v1.7.0
+### v0.7.0
 
 - Session channels are named after the account instead of the machine: `🟢session-1-JohnDoe`.
   The machine name is still the fallback when the account name cleans down to nothing.
@@ -236,7 +253,7 @@ is the notification.
   `SECURITY.md`.
 - Both binaries are versioned `1.7.0.0`.
 
-### v1.6.2
+### v0.6.2
 
 - Removed the broken payload encryption feature: `builder/Crypter.cs`, the Encrypt checkbox, the
   status-strip note and the README section are gone. Payloads are always written as plain patched
@@ -251,7 +268,7 @@ is the notification.
   return false on failure instead of throwing.
 - Both binaries are versioned `1.6.2.0`.
 
-### v1.6.0
+### v0.6.0
 
 - Session channels carry state and identity: `🟢session-1-NAME` while running,
   `⭕session-1-NAME` after `!exit`. The name is the computer name with invalid characters
@@ -265,7 +282,7 @@ is the notification.
   command warning is plain text again.
 - Both binaries are versioned `1.6.0.0`.
 
-### v1.5.1
+### v0.5.1
 
 - Command expansion reverted. The switch is back to the stable 74 commands from v1.4.0.
 - Sandbox gate kept. `AntiVm.IsSandbox` and the combined VM and sandbox verdict in `Main` are
@@ -277,7 +294,7 @@ is the notification.
 > The v1.5.0 command expansion is available in the git history but is not recommended for
 > production.
 
-### v1.4.0
+### v0.4.0
 
 - Builder rebuilt to a standard Windows layout: 450x500 fixed window, Segoe UI 9pt, white
   background, three group boxes and one action button.

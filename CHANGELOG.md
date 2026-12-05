@@ -3,7 +3,22 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
-## v1.8.0
+## v1.0.0
+
+First stable release. This is the final beta codebase with the version reset to `1.0.0.0` and the
+release history renumbered. All entries below are the beta history and now carry `v0.x.x` labels.
+
+- Power-state tracking: `state.dat` stores `channelId|State` with an atomic write, restores an
+  `Inactive` channel to green on startup, and keeps a green channel green after a sudden power
+  loss.
+- Username-based channel naming with `Environment.MachineName` as the fallback, and a sanitised
+  connection notice.
+- Silent `@everyone` via `allowed_mentions: {"parse": []}`.
+- Global rate limiter, per-channel rename throttle, and `retry_after` handling for `429`.
+- 74 commands, unchanged.
+- Payload and builder versioned `1.0.0.0`.
+
+## v0.8.0
 
 ### Power-state tracking
 
@@ -50,7 +65,7 @@ builder; both projects are versioned together.
 - Dispatch switch: 74 `case "!` labels, unchanged.
 - No payload, verifier or builder was executed for this release.
 
-## v1.7.0
+## v0.7.0
 
 ### Presence tracking
 
@@ -95,7 +110,7 @@ builder; both projects are versioned together.
 - Dispatch switch: 74 `case "!` labels, unchanged.
 - No payload, verifier or builder was executed for this release.
 
-## v1.6.2
+## v0.6.2
 
 
 ### Removed
@@ -131,7 +146,7 @@ builder; both projects are versioned together.
 - Payload and builder build with `/warnaserror`: 0 warnings, 0 errors.
 - No payload, builder or test binary was executed for this release.
 
-## v1.6.1
+## v0.6.1
 
 ### Encoding
 
@@ -163,7 +178,7 @@ builder; both projects are versioned together.
   zero BOMs in the files this fork owns.
 - No payload, verifier or builder was executed for this release.
 
-## v1.6.0
+## v0.6.0
 
 
 ### Session channels
@@ -222,7 +237,7 @@ builder; both projects are versioned together.
   whose body contains no readable payload strings.
 - No payload, verifier or builder was executed for this release.
 
-## v1.5.1
+## v0.5.1
 
 
 Stability revert. The v1.5.0 command expansion is out; the sandbox gate and the builder upgrades
@@ -263,7 +278,7 @@ stay.
 - No payload, verifier or builder was executed for this release; it is a source and documentation
   change only.
 
-## v1.5.0
+## v0.5.0
 
 > **Superseded by v1.5.1.** The command expansion described below was reverted. The sandbox gate
 > and the builder upgrades were kept.
@@ -350,7 +365,7 @@ command that never returns.
 - `AntiVm.IsSandbox` was checked by reflection on the build host and reports no hits, so the gate
   does not fire on an ordinary desktop.
 
-## v1.4.0
+## v0.4.0
 
 ### Builder UI
 
@@ -405,7 +420,7 @@ command that never returns.
 - Metadata spoofing was verified by reading the fields back with `FileVersionInfo` after a build;
   the shell properties sheet was not opened by hand for every field combination.
 
-## v1.3.0
+## v0.3.0
 
 ### Gateway
 
@@ -505,7 +520,7 @@ command that never returns.
 - The two CPUID checks were not exercised locally: no C++ toolset on the build box, so the local
   build ran Option B.
 
-## v1.2.0
+## v0.2.0
 
 ### Plugin host
 
