@@ -420,6 +420,42 @@ After the fix the gate reports `IsVirtualized=False` and `PrimaryHits` is empty 
 `tests/AntiVmTests` enforces this: it reads `HypervisorPresent` and requires the gate to agree
 with it, and it fails if any check throws.
 
+### Sandbox gate (v1.5.0)
+
+The hypervisor checks answer "is this a VM". They do not answer "is this an analysis farm", and
+Cuckoo, CAPE, Joe Sandbox and the vendor sandboxes run on bare metal as often as not. `IsSandbox`
+runs only when the hypervisor checks came back clean, so a normal launch pays nothing for it.
+
+| Check | Evidence | Weight |
+|---|---|---|
+| Account name | `sandbox`, `virus`, `malware`, `cuckoo`, `cape`, `joe`, `admin`, `user` | strong |
+| Host name | `SANDBOX`, `VIRUS`, `MALWARE`, `CUCKOO`, `CAPE`, `JOE` | strong |
+| Guest tools | `vmtoolsd`, `vboxservice`, `qemu-ga`, `xenservice`, `prl_tools`, `sandboxie` running | strong |
+| Working directory | `C:\agent\`, `C:\sandbox\`, `C:\cuckoo\`, `C:\analysis\` exists | strong |
+| MAC set | every live adapter carries a virtual OUI | strong |
+| Uptime | `Environment.TickCount` under 300000 ms | weak |
+| Cursor | `GetCursorPos` unchanged across two seconds | weak |
+
+Strong hits are fatal alone. The weak pair is fatal only together: a real desktop that booted two
+minutes ago has a short uptime and a still cursor, and either signal alone would kill the payload
+there. The mouse probe only runs when the uptime is short, so the two-second sleep is not on the
+normal path. `GetCursorPos` is used rather than `GetLastInputInfo` because the sandbox controller
+injects input, which keeps the idle timer reporting activity while no human is present.
+
+Calibration found the same class of false positive the hypervisor checks had. The first run on the
+physical test box hit `sandbox path` because `C:\Program Files\VMware\` exists there — VMware
+Workstation installs it on the host — and the MAC check hit `00:50:56` on the VMnet host-only
+adapters. Both were fixed rather than tolerated:
+
+| Check | Hit | Fix |
+|---|---|---|
+| Working directory | `C:\Program Files\VMware\` on a Workstation host | removed; only directories a sandbox mounts its work from remain |
+| MAC set | one VMnet adapter is enough to hit | the rule is now every live adapter virtual, which is what a guest looks like and a workstation host never does |
+
+After the fix the gate reports `IsSandbox=False` with an empty hit list on that box. The check is
+verified by reflection (`SandboxHits`, then `IsSandbox` with an out-parameter) rather than by
+starting a payload, so the verification cannot exit the shell that runs it.
+
 ### Timing check is not a trigger
 
 `TimingCheck()` returns `false` unconditionally. A reliable RDTSC/CPUID delta needs a

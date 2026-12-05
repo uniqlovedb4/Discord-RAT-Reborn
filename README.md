@@ -1,6 +1,6 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -33,7 +33,7 @@ close code handling, embedded and SHA256-pinned plugins, owner-only command acce
 handling on `429`, a concurrent port scanner, allocation-reduced screen streaming, an anti-VM
 pre-flight gate, and a live command verification harness.
 
-The repository is private. From v1.4.0 the releases carry two ready-to-run binaries — `builder.exe`
+The repository is public. From v1.4.0 the releases carry two ready-to-run binaries — `builder.exe`
 and `DiscordRAT.exe` — so no compiler is needed. The source stays in the repository and the
 binaries can be rebuilt from it at any time; see [Build Instructions](#build-instructions).
 
@@ -51,9 +51,14 @@ same folder, run `builder.exe`, fill in your bot token and guild id, and click *
 4. Put `builder.exe` and `DiscordRAT.exe` in the same folder. The builder finds the stub next to
    itself; nothing else needs to be installed.
 5. Run `builder.exe`, paste the token and the guild id (right-click the server → Copy Server ID).
+   **Test Token** proves the token before you build: it answers with the bot name or `Invalid token.`
 6. Optionally tick **Spoof file metadata** and click **Randomize Metadata**.
 7. Click **Build Payload** and choose where to save. A `session-N` channel appears in the server
    once the payload runs there; type `!help` in it.
+
+The builder checks the release feed when it starts. If a newer release exists, **Update to vX.Y.Z**
+appears in the bottom-right of the status strip; one click downloads it, swaps the executable and
+restarts the builder. With no network, no button and no error — the current build just runs.
 
 ## Metadata Spoofing
 
@@ -108,7 +113,7 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
   id to `%APPDATA%\Microsoft\Windows\state.dat`. Every later start — including the relaunch
   `!rootkit` performs — reuses that channel when it still exists, so the operator's window never
   goes silent. Deleting `state.dat` forces a fresh channel.
-- **Command dispatch.** One `switch` over the message text, 74 cases. Uploads arrive as message
+- **Command dispatch.** One `switch` over the message text, 137 cases. Uploads arrive as message
   attachments; replies carry text, embeds, or an attached file. The payload does not depend on
   Discord.Net.
 - **Authorization.** Only the application owner's user id is accepted. A message from anyone else
@@ -124,6 +129,26 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
   `Environment.Exit(0)`: no console output, no file, no network, nothing for a sandbox to grade.
 
 ## Changelog Summary
+
+### v1.5.0
+
+- **Sixty-three new commands.** The dispatch surface goes from 74 to 137 cases. System control,
+  file management, capture, interaction and network groups, all reachable with the same `!` prefix
+  and listed in the [command table](#command-table).
+- **Sandbox gate.** `AntiVm.IsSandbox` closes the gap the hypervisor checks leave: account names,
+  host names, guest tools, working directories and all-virtual MAC sets. Strong hits are fatal
+  alone; the short-uptime and still-cursor signals are fatal only together.
+- **Watchdog.** `!watchdog` spawns a detached copy that waits for the payload process to exit and
+  relaunches it once, identified by `--watchdog <pid>` so it never forks a second level.
+- **Builder auto-updater.** On start the builder asks the GitHub release feed for the latest tag.
+  When it is newer, a **Update to vX.Y.Z** button appears in the status strip. The swap cannot happen
+  in-process, so a generated batch file waits for the builder to exit, copies the download over it
+  and starts it again. Offline or rate-limited, the button never appears and the build works.
+- **Test Token.** One click checks the pasted token against `GET /users/@me` and reports the bot
+  name on `200`, `Invalid token.` on `401`. Guild ids are validated as 17-20 digit snowflakes.
+- **Status strip.** The status line moved to a `StatusStrip` at the bottom of the window, with the
+  update button right-aligned in it.
+- Both binaries are versioned `1.5.0.0`.
 
 ### v1.4.0
 
@@ -160,7 +185,7 @@ builder.exe ──patches──> DiscordRAT.exe ──gateway──> Discord ─
   settings literals instead of two, baking the override into the payload.
 - **Session channel persistence.** `state.dat` keeps `session-N` across restarts, which fixes the
   silent-channel bug after a `!rootkit` relaunch.
-- **Live command verification harness.** `tests/CommandVerifier` posts all 74 commands, waits on the
+- **Live command verification harness.** `tests/CommandVerifier` posts all 137 commands, waits on the
   gateway, proves each reply against host state (attachment magic bytes, filesystem, registry,
   Core Audio scalar, real process ids) and writes a JSON report. `tests/AntiVmTests` requires the
   gate to agree with WMI `HypervisorPresent`.
@@ -263,13 +288,24 @@ refuses to start there by default, silently, so a sandbox learns nothing from pr
 alone. `RAT_ALLOW_VM=1` or the builder checkbox exists for your own testing in a VM; leave it off
 for anything you deploy. The check list and the verdict logic are in [AUDIT.md](AUDIT.md).
 
-**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender` and `!uacbypass` need an
-elevated payload. Started unelevated they answer `You dont have admin!` by design; the verifier
-reports them `SKIP: not elevated` rather than `FAIL`.
+**Why the sandbox gate exists.** A hypervisor is only half the story: Cuckoo, CAPE, Joe Sandbox and
+the vendor farms run on bare metal as often as not. `AntiVm.IsSandbox` runs after the hypervisor
+checks come back clean and looks for the other half — the account names, host names, guest tools,
+working directories and MAC ranges those farms use. A strong hit is fatal on its own. The two weak
+signals, a machine younger than five minutes and a cursor that did not move for two seconds, are
+fatal only together: either one alone would kill the payload on a freshly booted real desktop, and
+the mouse probe only runs when the uptime is short, so a normal launch pays nothing for it. A hit
+exits `0` with no console, no file and no network. `RAT_ALLOW_VM=1` bypasses both gates and logs the
+reason once to `%APPDATA%\Microsoft\Windows\rat.log`.
+
+**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender`, `!uacbypass`, `!hideprocess`,
+`!cleanlogs`, `!freeze`, `!blocksite` and `!unblocksite` need an elevated payload. Started unelevated
+they answer `You dont have admin!` by design; the verifier reports them `SKIP: not elevated` rather
+than `FAIL`.
 
 ## Command Table
 
-74 commands, grouped. Every row maps to one `case` label in `Program.cs`.
+137 commands, grouped. Every row maps to one `case` label in `Program.cs`.
 
 ### Reconnaissance
 
@@ -385,6 +421,87 @@ reports them `SKIP: not elevated` rather than `FAIL`.
 | `!logoff` | Log the current user off |
 | `!bluescreen` | Trigger a bug check through `NtRaiseHardError` |
 
+### System control
+
+| Command | Description |
+|---|---|
+| `!whoami` | Account, SID, elevation state, integrity level and token privileges |
+| `!killall <name>` | Kill every process with that name, 64 process ceiling |
+| `!installed` | Installed programs from the three uninstall roots |
+| `!sleep` | Suspend the machine |
+| `!rmstartup` | Remove the Run value and the scheduled task |
+| `!disablereg` / `!enablereg` | Toggle the registry editor policy |
+| `!startupstatus` | Whether both persistence mechanisms are live |
+| `!startuplist` | Run keys, startup folders and the payload task |
+| `!cleanlogs` | Clear ten event logs, admin required |
+| `!protect` | Task Manager and registry editor locked in one call |
+| `!hideprocess` | Add the payload to the rootkit hide list, admin required |
+| `!watchdog` | Relaunch the payload when this process exits, one level only |
+| `!open <path\|url>` | Open a file, folder or URL through the shell |
+| `!openfile <path>` | Same handler, named for the file case |
+| `!rdp on\|off\|status\|port <n>` | Remote Desktop switch, firewall rule and listener port |
+
+### File management
+
+| Command | Description |
+|---|---|
+| `!copy <src> <dst>` | Copy, overwriting the destination |
+| `!move <src> <dst>` | Move, replacing an existing destination |
+| `!rename <old> <new>` | Rename in place |
+| `!mkdir <path>` | Create a directory and any missing parents |
+| `!search <pattern>` | Breadth-first file search, depth 6, 100 hits, 30 second ceiling |
+| `!hidefile` / `!unhidefile` | Set or clear Hidden+System |
+| `!attrib +h +s <path>` | Attribute changes in the `attrib` syntax |
+
+### Capture
+
+| Command | Description |
+|---|---|
+| `!screenshare <seconds>` | One JPEG per second, 30 frame ceiling |
+| `!record <seconds>` | Default microphone to a 16 kHz mono WAV, 30 second ceiling |
+| `!setclipboard <text>` | Write text to the clipboard |
+| `!clipboardmon [seconds]` | Report distinct clipboard values, 60 second / 20 entry ceiling |
+| `!recentfiles` | Recent shortcuts and the `RecentDocs` key |
+| `!usb` | USB-attached PnP devices |
+| `!browsers` | Installed browsers resolved through App Paths |
+
+### Interaction
+
+| Command | Description |
+|---|---|
+| `!fakeerror <text>` | Modal error box |
+| `!popup <n> <text>` | Up to 20 information boxes |
+| `!msgspam <n> <text>` | Same, warning icon |
+| `!volumeup` / `!volumedown` | Five media-key volume steps |
+| `!mute` | Toggle system mute |
+| `!monitors_off` | Power the monitors off |
+| `!showimage <url>` | Download and open an image |
+| `!jumpscare [url]` | Full-screen flash with sound, drawn frame when no URL |
+| `!rickroll` | Open the video |
+| `!minimiseall` | Win+D |
+| `!desktoptext <text>` | Text overlay for ten seconds |
+| `!blackscreen` | Black overlay for five seconds |
+| `!shake` | Shake the cursor |
+| `!spamkeys` | Sixty random keys over three seconds |
+| `!blocksite` / `!unblocksite` | Edit the hosts file, admin required |
+| `!hidetaskbar` / `!showtaskbar` | Toggle the taskbar |
+| `!hidedesktop` / `!showdesktop` | Toggle desktop icons |
+| `!swap_mouse` / `!unswap_mouse` | Swap the primary mouse buttons |
+| `!cdrom open\|close` | CD tray through MCI |
+| `!beep` | Three-tone system beep |
+| `!cursor hide\|show` | Hide or show the cursor |
+| `!freeze <seconds>` | Block keyboard and mouse, 120 second ceiling, admin required |
+| `!invert` | Invert screen colours, run again to restore |
+
+### Network
+
+| Command | Description |
+|---|---|
+| `!wifilist` | Visible networks and BSSIDs |
+| `!wifipasswords` | Saved profiles with clear-text keys, 20 profile ceiling |
+| `!arp` | ARP table |
+| `!dns [flush]` | DNS resolver cache, or flush it |
+
 ## Troubleshooting
 
 Full tables — build, gateway and auth, anti-VM, plugins, persistence — are in
@@ -413,7 +530,7 @@ Full tables — build, gateway and auth, anti-VM, plugins, persistence — are i
 - Anti-virtualization module ported from [AdvDebug/AntiCrack-DotNet](https://github.com/AdvDebug/AntiCrack-DotNet) (MIT)
 
 Upstream carries no license, so all rights remain with its author. The MIT license here covers only
-the original contributions in this fork: the dark WinForms builder, the gateway reconnect and
+the original contributions in this fork: the WinForms builder, the gateway reconnect and
 close-code handling, the owner-only command guard, the embedded plugin set with SHA256 pinning, the
 concurrent port scanner, the allocation-reduced screen streaming, the anti-VM gate, the session
 channel persistence, the verification harness, and the command surface added on top of upstream.

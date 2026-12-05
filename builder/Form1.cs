@@ -4,7 +4,12 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace builder
@@ -75,6 +80,110 @@ namespace builder
         public Form1()
         {
             InitializeComponent();
+            Shown += Form1_Shown;
+        }
+
+        /// <summary>
+        /// Asks GitHub for the latest release after the window is up. The check runs off the UI
+        /// thread and a failure leaves the status line untouched.
+        /// </summary>
+        private async void Form1_Shown(object sender, EventArgs e)
+        {
+            Version current = Assembly.GetExecutingAssembly().GetName().Version;
+            Updater.ReleaseInfo release = await Task.Run(() => Updater.Check(current));
+            if (release == null || IsDisposed)
+            {
+                return;
+            }
+            btnUpdate.Text = "Update to " + release.Tag;
+            btnUpdate.Tag = release;
+            btnUpdate.Visible = true;
+        }
+
+        /// <summary>
+        /// Downloads the newer builder and hands the swap to the updater script, then exits so
+        /// the running image is no longer locked.
+        /// </summary>
+        private async void btnUpdate_Click(object sender, EventArgs e)
+        {
+            Updater.ReleaseInfo release = btnUpdate.Tag as Updater.ReleaseInfo;
+            if (release == null)
+            {
+                return;
+            }
+            btnUpdate.Enabled = false;
+            SetStatus("Downloading " + release.Tag + "...", Neutral);
+            bool started = await Task.Run(() => Updater.Apply(release));
+            if (!started)
+            {
+                btnUpdate.Enabled = true;
+                SetStatus("Update failed. Still on " + Assembly.GetExecutingAssembly().GetName().Version, Error);
+                return;
+            }
+            Application.Exit();
+        }
+
+        /// <summary>
+        /// Checks the bot token against the Discord API. A 200 proves the token works before a
+        /// payload is built; a 401 means the operator pasted something else.
+        /// </summary>
+        private async void btnTestToken_Click(object sender, EventArgs e)
+        {
+            string token = txtToken.Text.Trim();
+            if (token.Length < 20)
+            {
+                SetStatus("Bot token is missing or too short.", Error);
+                return;
+            }
+            btnTestToken.Enabled = false;
+            SetStatus("Checking token...", Neutral);
+            try
+            {
+                using (HttpClient client = new HttpClient())
+                {
+                    client.Timeout = TimeSpan.FromSeconds(10);
+                    client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bot " + token);
+                    client.DefaultRequestHeaders.TryAddWithoutValidation(
+                        "User-Agent", "DiscordRAT-Reborn-builder");
+                    using (HttpResponseMessage response = await client.GetAsync(
+                        "https://discord.com/api/v10/users/@me"))
+                    {
+                        if (response.StatusCode == HttpStatusCode.OK)
+                        {
+                            string body = await response.Content.ReadAsStringAsync();
+                            JavaScriptSerializer serializer = new JavaScriptSerializer();
+                            Dictionary<string, object> data =
+                                serializer.Deserialize<Dictionary<string, object>>(body);
+                            string name = data != null && data.ContainsKey("username")
+                                ? Convert.ToString(data["username"])
+                                : "unknown";
+                            SetStatus("Token valid: " + name, Success);
+                        }
+                        else if (response.StatusCode == HttpStatusCode.Unauthorized)
+                        {
+                            SetStatus("Invalid token.", Error);
+                        }
+                        else
+                        {
+                            SetStatus("Token check: HTTP " + (int)response.StatusCode, Error);
+                        }
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                SetStatus("Token check failed: " + error.Message, Error);
+            }
+            finally
+            {
+                btnTestToken.Enabled = true;
+            }
+        }
+
+        /// <summary>True when the value is a 17-20 digit snowflake.</summary>
+        private static bool IsSnowflake(string value)
+        {
+            return value.Length >= 17 && value.Length <= 20 && value.All(char.IsDigit);
         }
 
         /// <summary>Reveals or masks the token field.</summary>
@@ -192,9 +301,9 @@ namespace builder
                 SetStatus("Bot token is missing or too short.", Error);
                 return;
             }
-            if (guild.Length < 18 || guild.Length > 20)
+            if (guild.Length < 17 || guild.Length > 20 || !IsSnowflake(guild))
             {
-                SetStatus("Guild ID must be 18-20 digits.", Error);
+                SetStatus("Guild ID must be 17-20 digits.", Error);
                 return;
             }
             string stub = ResolveStub();
@@ -280,6 +389,7 @@ namespace builder
             building = active;
             btnBuild.Enabled = !active;
             btnBuild.Text = active ? "Building..." : "Build Payload";
+            btnTestToken.Enabled = !active;
             txtToken.ReadOnly = active;
             txtGuild.ReadOnly = active;
             txtOutput.ReadOnly = active;

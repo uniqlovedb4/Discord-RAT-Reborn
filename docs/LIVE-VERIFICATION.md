@@ -1,3 +1,27 @@
+# Live verification - v1.5.0
+
+Status: **static verification only. No live pass was run for this version.**
+
+The v1.5.0 build was verified by compilation and by reflection, not by a live command pass:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Payload builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Builder builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Dispatch surface | pass | 137 `case "!` labels in `Program.cs` |
+| Verifier spec coverage | pass | `CommandVerifier --list` prints 137 specs, 6 of them terminal |
+| `Updater.IsNewer` | pass | `v1.5.0` / `1.5.0` / `v1.5.0.0` not newer than `1.5.0.0`; `v1.5.1` / `v1.6` / `v2.0.0` newer; `v1.4.9` / `junk` / `v` / empty not |
+| `AntiVm.IsSandbox` | pass | reflection on the build host: `SandboxHits` empty, `IsSandbox=False` |
+| `AntiVm.IsVirtualized` | pass | reflection on the build host: `False` |
+| Builder UI | pass | screenshot: Test Token at 306,21; status strip shows `Ready`; window 450x500 |
+| Live command pass | **not run** | the bot token in use was reset before the pass; Discord answered `401 Unauthorized` on `/users/@me` |
+
+The live pass needs a working bot token. Run `CommandVerifier --launch <payload>` with
+`DISCORD_TOKEN` and `GUILD_ID` set once one is available; the read-only additions run in the
+main pass and every state-changing addition is marked `Interactive`, so a full pass needs
+`--only` per command for those.
+
+---
 # Live verification — v1.3.0
 
 Status: **1 command passed (bot-token mode), 73 commands skipped (operator aborted to protect

@@ -32,6 +32,7 @@ namespace builder
             this.grpConnection = new System.Windows.Forms.GroupBox();
             this.lblToken = new System.Windows.Forms.Label();
             this.txtToken = new System.Windows.Forms.TextBox();
+            this.btnTestToken = new System.Windows.Forms.Button();
             this.chkShowToken = new System.Windows.Forms.CheckBox();
             this.lblGuild = new System.Windows.Forms.Label();
             this.txtGuild = new System.Windows.Forms.TextBox();
@@ -57,7 +58,9 @@ namespace builder
             this.lblProductVersion = new System.Windows.Forms.Label();
             this.txtProductVersion = new System.Windows.Forms.TextBox();
             this.btnBuild = new System.Windows.Forms.Button();
-            this.lblStatus = new System.Windows.Forms.Label();
+            this.statusStrip = new System.Windows.Forms.StatusStrip();
+            this.lblStatus = new System.Windows.Forms.ToolStripStatusLabel();
+            this.btnUpdate = new System.Windows.Forms.ToolStripButton();
             this.grpConnection.SuspendLayout();
             this.grpPayload.SuspendLayout();
             this.grpMetadata.SuspendLayout();
@@ -67,6 +70,7 @@ namespace builder
             // 
             this.grpConnection.Controls.Add(this.lblToken);
             this.grpConnection.Controls.Add(this.txtToken);
+            this.grpConnection.Controls.Add(this.btnTestToken);
             this.grpConnection.Controls.Add(this.chkShowToken);
             this.grpConnection.Controls.Add(this.lblGuild);
             this.grpConnection.Controls.Add(this.txtGuild);
@@ -91,9 +95,19 @@ namespace builder
             this.txtToken.Location = new System.Drawing.Point(100, 22);
             this.txtToken.MaxLength = 200;
             this.txtToken.Name = "txtToken";
-            this.txtToken.Size = new System.Drawing.Size(300, 23);
+            this.txtToken.Size = new System.Drawing.Size(200, 23);
             this.txtToken.TabIndex = 1;
             this.txtToken.UseSystemPasswordChar = true;
+            // 
+            // btnTestToken
+            // 
+            this.btnTestToken.Location = new System.Drawing.Point(306, 21);
+            this.btnTestToken.Name = "btnTestToken";
+            this.btnTestToken.Size = new System.Drawing.Size(100, 25);
+            this.btnTestToken.TabIndex = 2;
+            this.btnTestToken.Text = "Test Token";
+            this.btnTestToken.UseVisualStyleBackColor = true;
+            this.btnTestToken.Click += new System.EventHandler(this.btnTestToken_Click);
             // 
             // chkShowToken
             // 
@@ -101,7 +115,7 @@ namespace builder
             this.chkShowToken.Location = new System.Drawing.Point(100, 50);
             this.chkShowToken.Name = "chkShowToken";
             this.chkShowToken.Size = new System.Drawing.Size(87, 19);
-            this.chkShowToken.TabIndex = 2;
+            this.chkShowToken.TabIndex = 3;
             this.chkShowToken.Text = "Show token";
             this.chkShowToken.UseVisualStyleBackColor = true;
             this.chkShowToken.CheckedChanged += new System.EventHandler(this.chkShowToken_CheckedChanged);
@@ -112,7 +126,7 @@ namespace builder
             this.lblGuild.Location = new System.Drawing.Point(12, 77);
             this.lblGuild.Name = "lblGuild";
             this.lblGuild.Size = new System.Drawing.Size(53, 15);
-            this.lblGuild.TabIndex = 3;
+            this.lblGuild.TabIndex = 4;
             this.lblGuild.Text = "Guild ID";
             // 
             // txtGuild
@@ -121,7 +135,7 @@ namespace builder
             this.txtGuild.MaxLength = 20;
             this.txtGuild.Name = "txtGuild";
             this.txtGuild.Size = new System.Drawing.Size(300, 23);
-            this.txtGuild.TabIndex = 4;
+            this.txtGuild.TabIndex = 5;
             this.txtGuild.KeyPress += new System.Windows.Forms.KeyPressEventHandler(this.txtGuild_KeyPress);
             // 
             // grpPayload
@@ -341,14 +355,30 @@ namespace builder
             this.btnBuild.UseVisualStyleBackColor = true;
             this.btnBuild.Click += new System.EventHandler(this.btnBuild_Click);
             // 
+            // statusStrip
+            // 
+            this.statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.lblStatus,
+            this.btnUpdate});
+            this.statusStrip.Location = new System.Drawing.Point(0, 478);
+            this.statusStrip.Name = "statusStrip";
+            this.statusStrip.SizingGrip = false;
+            this.statusStrip.Size = new System.Drawing.Size(450, 22);
+            this.statusStrip.TabIndex = 4;
+            // 
             // lblStatus
             // 
-            this.lblStatus.AutoEllipsis = true;
-            this.lblStatus.Location = new System.Drawing.Point(12, 478);
             this.lblStatus.Name = "lblStatus";
-            this.lblStatus.Size = new System.Drawing.Size(426, 16);
-            this.lblStatus.TabIndex = 4;
+            this.lblStatus.Spring = true;
             this.lblStatus.Text = "Ready";
+            this.lblStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // btnUpdate
+            // 
+            this.btnUpdate.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+            this.btnUpdate.Name = "btnUpdate";
+            this.btnUpdate.Visible = false;
+            this.btnUpdate.Click += new System.EventHandler(this.btnUpdate_Click);
             // 
             // Form1
             // 
@@ -356,7 +386,7 @@ namespace builder
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.White;
             this.ClientSize = new System.Drawing.Size(450, 500);
-            this.Controls.Add(this.lblStatus);
+            this.Controls.Add(this.statusStrip);
             this.Controls.Add(this.btnBuild);
             this.Controls.Add(this.grpMetadata);
             this.Controls.Add(this.grpPayload);
@@ -382,6 +412,7 @@ namespace builder
         private System.Windows.Forms.GroupBox grpConnection;
         private System.Windows.Forms.Label lblToken;
         private System.Windows.Forms.TextBox txtToken;
+        private System.Windows.Forms.Button btnTestToken;
         private System.Windows.Forms.CheckBox chkShowToken;
         private System.Windows.Forms.Label lblGuild;
         private System.Windows.Forms.TextBox txtGuild;
@@ -407,6 +438,8 @@ namespace builder
         private System.Windows.Forms.Label lblProductVersion;
         private System.Windows.Forms.TextBox txtProductVersion;
         private System.Windows.Forms.Button btnBuild;
-        private System.Windows.Forms.Label lblStatus;
+        private System.Windows.Forms.StatusStrip statusStrip;
+        private System.Windows.Forms.ToolStripStatusLabel lblStatus;
+        private System.Windows.Forms.ToolStripButton btnUpdate;
     }
 }

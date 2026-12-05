@@ -3,6 +3,90 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.5.0
+
+### Commands
+
+Sixty-three new handlers, taking the dispatch surface from 74 to 137 cases. They live in
+`Discord rat/CommandsExtra.cs` as a second half of the `Program` partial class, so the dispatch
+switch in `Program.cs` stays readable and every handler reaches the same `Send_message`,
+`SendText` and `IsAdmin` helpers the original commands use.
+
+- **System control.** `!whoami` (account, SID, elevation, integrity level, token privileges through
+  `whoami /priv`), `!killall`, `!installed`, `!sleep`, `!rmstartup`, `!disablereg` / `!enablereg`,
+  `!startupstatus`, `!startuplist`, `!cleanlogs`, `!protect`, `!hideprocess`, `!watchdog`,
+  `!open` / `!openfile`, `!rdp`.
+- **File management.** `!copy`, `!move`, `!rename`, `!mkdir`, `!search`, `!hidefile` /
+  `!unhidefile`, `!attrib`.
+- **Capture.** `!screenshare`, `!record`, `!setclipboard`, `!clipboardmon`, `!recentfiles`, `!usb`,
+  `!browsers`.
+- **Interaction.** `!fakeerror`, `!popup`, `!msgspam`, `!volumeup` / `!volumedown`, `!mute`,
+  `!monitors_off`, `!showimage`, `!jumpscare`, `!rickroll`, `!minimiseall`, `!desktoptext`,
+  `!blackscreen`, `!shake`, `!spamkeys`, `!blocksite` / `!unblocksite`, `!hidetaskbar` /
+  `!showtaskbar`, `!hidedesktop` / `!showdesktop`, `!swap_mouse` / `!unswap_mouse`, `!cdrom`,
+  `!beep`, `!cursor`, `!freeze`, `!invert`.
+- **Network.** `!wifilist`, `!wifipasswords`, `!arp`, `!dns`.
+
+Every loop over outside data is bounded: `!killall` 64 processes, `!search` depth 6 / 100 hits /
+30 seconds, `!screenshare` 30 frames, `!record` 30 seconds, `!clipboardmon` 60 seconds and 20
+entries, `!popup` and `!msgspam` 20 boxes, `!wifipasswords` 20 profiles, `!cleanlogs` ten logs,
+`!installed` 300 entries. The caps protect the channel from the upload bucket and the host from a
+command that never returns.
+
+### Sandbox gate
+
+- `AntiVm.IsSandbox` runs after the hypervisor checks and covers the bare-metal farms: sandbox
+  account names, sandbox host names, guest tools and supervisors (`vmtoolsd`, `vboxservice`,
+  `qemu-ga`, `xenservice`, `prl_tools`, `sandboxie`), the working directories Cuckoo and friends
+  mount (`C:\agent\`, `C:\sandbox\`, `C:\cuckoo\`, `C:\analysis\`) and a machine whose live
+  adapters all carry a virtual OUI.
+- Strong hits are fatal alone. The two weak signals — uptime under five minutes and a cursor that
+  did not move for two seconds — are fatal only together, because either one alone kills the
+  payload on a freshly booted real desktop. The mouse probe runs only when the uptime is short.
+- Every check is exception-safe: a locked-down WMI or input API counts as no-hit, never as a
+  crash. A hit exits `0` with no console, no file and no network. `RAT_ALLOW_VM=1` and the builder
+  checkbox bypass both gates and log the reason once to `%APPDATA%\Microsoft\Windows\rat.log`.
+- The MAC check was tightened after a false positive: VMware Workstation installs host-only
+  adapters on physical desktops, so a single virtual adapter proves nothing. The rule is now
+  every live adapter virtual, which is what an analysis VM actually looks like. The
+  `C:\Program Files\VMware\` path check was removed for the same reason.
+
+### Watchdog
+
+- `!watchdog` spawns a detached copy of the payload with `--watchdog <pid>`. `Main` handles that
+  argument before the elevation probe, waits on the watched process handle, then relaunches once.
+  One level only: a crash loop is the operator's call, not an infinite fork.
+
+### Builder
+
+- **Auto-updater.** `builder/Updater.cs` reads the latest release from the GitHub API, parses it
+  with `JavaScriptSerializer`, compares tags with both sides padded to four components so `1.5.0`
+  and `1.5.0.0` compare equal, and returns only when the remote is strictly newer. A newer release
+  shows **Update to vX.Y.Z** in the status strip. Windows holds a share lock on a running image, so
+  `Apply` downloads to the temp folder and hands the swap to a generated batch file that waits for
+  the pid (30 tries, one second apart), copies over the executable, restarts it and deletes itself.
+  Every failure path returns null or false: a builder that refuses to start because GitHub is
+  unreachable is worse than one that starts a version behind.
+- **Test Token.** `btnTestToken` calls `GET /users/@me` with the pasted token and reports the bot
+  name on `200`, `Invalid token.` on `401`, and the status code otherwise. The button is disabled
+  while a build runs.
+- **Guild validation.** 17-20 digit snowflakes, checked by `IsSnowflake` rather than by length
+  alone.
+- **Status strip.** `lblStatus` is now a `ToolStripStatusLabel` inside a `StatusStrip`, with
+  `btnUpdate` right-aligned and hidden until a newer release is found. The window stays 450x500.
+- Both binaries are versioned `1.5.0.0`.
+
+### Verification
+
+- `tests/CommandVerifier/Commands.cs` carries a spec for all 137 cases. The read-only additions run
+  in the main pass; everything that changes state or drives the desktop is marked `Interactive` and
+  runs one at a time through `--only`, so a full pass cannot fight itself.
+- `Updater.IsNewer` was checked directly by reflection: `v1.5.0`, `1.5.0` and `v1.5.0.0` compare
+  equal to `1.5.0.0`; `v1.5.1`, `v1.6` and `v2.0.0` are newer; `v1.4.9`, `junk`, `v` and the empty
+  string are not.
+- `AntiVm.IsSandbox` was checked by reflection on the build host and reports no hits, so the gate
+  does not fire on an ordinary desktop.
+
 ## v1.4.0
 
 ### Builder UI
