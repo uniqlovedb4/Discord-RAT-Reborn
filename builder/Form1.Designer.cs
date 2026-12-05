@@ -1,4 +1,4 @@
-﻿
+
 namespace builder
 {
     partial class Form1

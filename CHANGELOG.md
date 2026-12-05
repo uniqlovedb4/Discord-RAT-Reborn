@@ -3,7 +3,40 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.6.1
+
+### Encoding
+
+- Removed every mojibake sequence from the files this fork owns: README, CHANGELOG, AUDIT, the docs
+  folder, the payload, the builder and the verifier. The patterns `a-circumflex + euro + quote` and
+  `a-circumflex + dagger` were rewritten as a plain hyphen and an arrow, and the stray replacement
+  characters in the verifier output were replaced with a hyphen.
+- README and CHANGELOG are saved as UTF-8 without a BOM, and the session channel code block carries
+  the real circle characters again instead of their mangled forms.
+- Release titles and bodies for v1.5.0, v1.5.1 and v1.6.0 were corrected on GitHub.
+
+### Channel status
+
+- The rename now waits one second after the PATCH succeeds, so Discord has published the new name
+  before the process goes away. Before this change the request was sent and the process exited
+  immediately, which could beat the gateway.
+- `!shutdown`, `!restart` and `!logoff` mark the channel offline before they call `shutdown`. They
+  joined `!exit`, which already did.
+- A payload that starts and finds its saved channel still tagged offline renames it back to green
+  before returning the channel id. That is the recovery path for a host that was brought back up
+  after an earlier exit. No new command was added: the dispatch switch is still exactly 74 cases.
+- Rename failures are logged and never block the shutdown path.
+
+### Verification
+
+- Payload and builder build with `/warnaserror`: 0 warnings, 0 errors.
+- The dispatch switch counts 74 `case "!` labels.
+- A repository sweep over every markdown, C# and project file reports zero mojibake sequences and
+  zero BOMs in the files this fork owns.
+- No payload, verifier or builder was executed for this release.
+
 ## v1.6.0
+
 
 ### Session channels
 

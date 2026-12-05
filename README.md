@@ -1,6 +1,6 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -76,10 +76,19 @@ The IP is the local IPv4 address of the host, taken from the first adapter that 
 public address and nothing leaves the machine to build the message. If no adapter is up the field
 reads `0.0.0.0` and the notification still posts.
 
+The green tag means the payload is running and talking to Discord. It turns to the hollow tag when
+the payload is shutting down on purpose: `!exit`, `!shutdown`, `!restart` and `!logoff` all rename the
+channel first, wait one second for Discord to publish the change, and only then stop the process. A
+machine that loses power, crashes or drops off the network cannot rename anything, because there is
+no process left to send the request; in that case the channel keeps whatever tag it had and the
+silence is the signal.
+
 The channel id is written to `%APPDATA%\Microsoft\Windows\state.dat` and reused on the next start. That
 keeps a relaunched copy, for example after `!rootkit`, on the same channel instead of opening a
-second one. If the tagged name is refused by the guild, the builder falls back to the plain
-`session-N` name.
+second one. If the saved channel is still tagged offline from an earlier exit, the starting payload
+renames it back to green before anything else happens, so a recovered host does not sit in the
+channel list looking dead. If the tagged name is refused by the guild, creation falls back to the
+plain `session-N` name.
 
 ## Payload Encryption
 

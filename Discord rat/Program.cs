@@ -664,7 +664,19 @@ namespace Discord_rat
             string savedChannel = LoadSessionChannel();
             if (savedChannel != null && existingChannels.ContainsKey(savedChannel))
             {
-                Log("reusing session channel " + existingChannels[savedChannel]);
+                string existingName = existingChannels[savedChannel];
+                int savedNumber = SessionNumberFrom(existingName);
+                if (savedNumber > 0)
+                {
+                    sessionNumber = savedNumber;
+                }
+                // a channel left behind by !exit still says offline; this process is alive, so
+                // the tag goes back to green before the operator is told the session is up
+                if (!IsActiveSessionName(existingName))
+                {
+                    await MarkSessionActive(savedChannel, savedNumber);
+                }
+                Log("reusing session channel " + existingName);
                 return savedChannel;
             }
             string url = string.Format("https://discord.com/api/v9/guilds/{0}/channels", (string)guilds_id);
@@ -714,17 +726,23 @@ namespace Discord_rat
                 return null;
             }
         }
-        /// <summary>
-        /// Renames the session channel to the inactive tag. Best effort by design: !exit has to
-        /// exit even when the rename request fails or the network is already gone.
-        /// </summary>
-        private static async Task MarkSessionInactive()
+        /// <summary>True when the name already carries the live tag.</summary>
+        private static bool IsActiveSessionName(string name)
         {
-            if (string.IsNullOrEmpty(ChannelId) || ChannelId == "unset" || sessionNumber <= 0) return;
+            return !string.IsNullOrEmpty(name) && name.StartsWith("\U0001F7E2", StringComparison.Ordinal);
+        }
+        /// <summary>
+        /// PATCHes the channel name and waits one second for Discord to publish it. The wait is
+        /// the point: the caller is about to kill the process, and a rename that lands after the
+        /// socket closes never reaches the gateway. Total time is bounded by the HTTP timeout.
+        /// </summary>
+        private static async Task RenameSessionChannel(string channelId, string name)
+        {
+            if (string.IsNullOrEmpty(channelId) || channelId == "unset") return;
             try
             {
-                string url = "https://discord.com/api/v9/channels/" + ChannelId;
-                var payload = new Dictionary<object, object> { { "name", FormatSessionChannel(sessionNumber, false) } };
+                string url = "https://discord.com/api/v9/channels/" + channelId;
+                var payload = new Dictionary<object, object> { { "name", name } };
                 // .NET Framework has no HttpClient.PatchAsync, so the request is built by hand
                 using (HttpRequestMessage request = new HttpRequestMessage(new HttpMethod("PATCH"), url))
                 {
@@ -734,13 +752,35 @@ namespace Discord_rat
                     {
                         // the body is irrelevant; reading it releases the connection
                         await response.Content.ReadAsStringAsync();
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            Log("rename status " + (int)response.StatusCode);
+                            return;
+                        }
                     }
                 }
+                await Task.Delay(1000);
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                // a channel left green is cosmetic
+                // a channel left in the wrong colour is cosmetic; the caller must still exit
+                Log("rename failed: " + error.Message);
             }
+        }
+        /// <summary>Marks the channel offline. Call before anything that stops the process.</summary>
+        private static async Task MarkSessionInactive()
+        {
+            if (sessionNumber <= 0) return;
+            await RenameSessionChannel(ChannelId, FormatSessionChannel(sessionNumber, false));
+        }
+        /// <summary>
+        /// Marks the channel online. A payload that starts after an earlier !exit finds its own
+        /// channel still tagged offline, and this flips it back without opening a second channel.
+        /// </summary>
+        private static async Task MarkSessionActive(string channelId, int number)
+        {
+            if (number <= 0) return;
+            await RenameSessionChannel(channelId, FormatSessionChannel(number, true));
         }
         public static async Task handler(Dictionary<object, object> data)
         {
@@ -2121,14 +2161,19 @@ namespace Discord_rat
                     await Send_message(ChannelId, "Command executed!");
                     break;
                 case "!shutdown":
+                    // tag the channel offline first: once the machine drops there is no process
+                    // left to rename anything. The command clears the 1 s rename wait on return.
+                    await MarkSessionInactive();
                     Process.Start("shutdown", "/s /t 0");
                     await Send_message(ChannelId, "Command executed!");
                     break;
                 case "!restart":
+                    await MarkSessionInactive();
                     Process.Start("shutdown", "/r /t 0");
                     await Send_message(ChannelId, "Command executed!");
                     break;
                 case "!logoff":
+                    await MarkSessionInactive();
                     Process.Start("shutdown", "/L");
                     await Send_message(ChannelId, "Command executed!");
                     break;

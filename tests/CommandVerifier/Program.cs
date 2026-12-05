@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -129,7 +129,7 @@ namespace CommandVerifier
                     if (string.IsNullOrEmpty(channelId))
                     {
                         Console.Error.WriteLine("no session-N channel in guild " + config.GuildId +
-                            " â€” start the payload before running the verifier");
+                            " - start the payload before running the verifier");
                         Console.Error.WriteLine("channels seen: " + string.Join(", ",
                             gateway.Channels(config.GuildId).Select(p => p.Value + "=" + p.Key).ToArray()));
                         return 4;
