@@ -3,7 +3,66 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.6.0
+
+### Session channels
+
+- Channel names carry state and identity: green circle and `session-N-NAME` while the payload runs,
+  hollow circle and the same name after `!exit`. Discord caps names at 100 characters, so the
+  suffix is trimmed and the tag is kept.
+- NAME is `Environment.MachineName` with every character Discord rejects stripped out. A machine
+  name under five characters, or one that cleans down to nothing, falls back to
+  `Environment.UserName`.
+- Existing channels are recognised by the `session-` marker within the first two characters, so a
+  reconnect or a relaunch after `!rootkit` finds its own channel and does not open a second one.
+- `!kill session-N` resolves by session number when the exact channel name does not match, because
+  the name carries a tag and the machine name.
+- If the guild refuses the tagged name, creation retries with the plain `session-N` before giving
+  up, and a failed creation is reported instead of crashing the gateway loop.
+
+### Connection notification
+
+- One message, posted immediately after the channel is created:
+  `@everyone [chain] New session opened session-N | User: <user> | IP: <ip> | Admin: <True/False> | Use !startup to add to startup`.
+- The IP is the local IPv4 address from the first adapter that is up, never the public address, so
+  the notification needs no external request. With no adapter up the field reads `0.0.0.0`.
+- Elevation is read once through `WindowsIdentity` and released with `using`.
+
+### Payload encryption
+
+- New **Encrypt payload (anti-analysis)** checkbox in the builder. The patched assembly is wrapped
+  in an AES-256-CBC container with a key generated per build.
+- `builder/Crypter.cs` compiles a small loader at build time with the framework's own C# compiler,
+  then appends the encrypted assembly, its IV, its length and a magic value to the loader as a
+  trailer. Nothing is downloaded and no binary stub is checked in.
+- The loader reads its own file, validates the magic, decrypts into memory and calls
+  `Assembly.Load` on the result. Nothing is written to disk and the payload never exists as a file.
+- Order is fixed: token and guild patching plus metadata spoofing run on the plain assembly, then
+  encryption wraps the result. The patch literals are unreachable once the assembly is encrypted.
+- If the loader cannot be compiled, the build does not fail. The payload is saved unencrypted and
+  the status strip says why.
+
+### Polish
+
+- Channel delete disposes its response instead of dropping it, so the connection returns to the
+  pool without waiting for a finalizer.
+- `!listprocess` disposes every `Process` object it enumerates; the handles no longer accumulate on
+  a payload that runs for days.
+- `getip` returns `unknown` on a network failure instead of throwing, and disposes its response.
+- The unauthorized command warning is plain text; the previous build emitted a mangled emoji.
+- Both binaries are versioned `1.6.0.0`.
+
+### Verification
+
+- Payload, builder and verifier build with `/warnaserror`: 0 warnings, 0 errors.
+- The dispatch switch counts 74 `case "!` labels.
+- The wrapper was exercised directly: `Crypter.Apply` produced a valid PE whose trailer carries the
+  magic and length, whose stub loads as an assembly named `stub` with entry point `Stub.Main`, and
+  whose body contains no readable payload strings.
+- No payload, verifier or builder was executed for this release.
+
 ## v1.5.1
+
 
 Stability revert. The v1.5.0 command expansion is out; the sandbox gate and the builder upgrades
 stay.

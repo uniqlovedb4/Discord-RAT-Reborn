@@ -1,233 +1,209 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.5.1-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-## Legal Disclaimer & Acceptable Use
+## Legal Disclaimer and Acceptable Use
 
-**This software is provided for educational and security-research purposes only.**
-
-By downloading, compiling, or using this software, you acknowledge and agree to the following terms:
-
-1. **Authorized Use Only.** You may use this software only on systems, networks, accounts, and data that you own, or that you have explicit, documented, written permission to test. Unauthorized access to computer systems is illegal under the Computer Fraud and Abuse Act (CFAA) in the United States and equivalent legislation in other jurisdictions.
-2. **Sole Responsibility.** You are solely responsible for your use of this software. The author(s), contributors, and maintainers assume no liability for any misuse, damage, or legal consequences arising from the use of this tool.
-3. **No Warranty.** This software is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement.
-4. **Limitation of Liability.** To the maximum extent permitted by applicable law, the authors, contributors, maintainers, and associated parties shall not be liable for any direct, indirect, incidental, special, exemplary, consequential, or punitive damages arising from the use of this software.
-5. **Ethical Intent.** This project exists to study command-and-control architecture, Discord API abuse, and host persistence techniques so that defenders can better understand and mitigate them. It is not intended for malicious use.
+This software is published for research, education and authorised testing. Run it only on machines
+you own or have written permission to test. The authors take no responsibility for use that breaks
+local law or someone else's terms of service. By downloading or building this project you accept
+that responsibility yourself.
 
 If you do not agree to these terms, do not use this software.
 
 ## Project Overview
 
 Discord RAT Reborn is a command-and-control research implant written in C# for .NET Framework
-4.6.1. It is controlled from a private Discord server: a small WinForms builder writes your bot
-token and guild id into the payload, and the payload then opens one `session-N` channel per target
-and takes commands as ordinary chat messages. There is no custom protocol, no listener, and no
-inbound port â€” the implant is a Discord client, and the control plane is Discord's own gateway.
+4.6.1. You control it from a private Discord server. A small WinForms builder writes your bot token
+and guild id into the payload, and the payload opens one session channel per target and takes
+commands as ordinary chat messages. There is no custom protocol, no inbound listener and no open
+port. The implant is a Discord client, and the control plane is Discord's own gateway.
 
 This is the maintained fork of [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0).
-The original has not been updated since 2022. Reborn ships a fixed gateway with `RESUME` and fatal
-close code handling, embedded and SHA256-pinned plugins, owner-only command acceptance, rate-limit
-handling on `429`, a concurrent port scanner, allocation-reduced screen streaming, an anti-VM
-pre-flight gate, and a live command verification harness.
+The original has not been updated since 2022. Reborn ships a gateway with resume and fatal close
+code handling, embedded and SHA256 pinned plugins, owner only command acceptance, rate limit
+handling, a concurrent port scanner, an anti-VM gate, a bare metal sandbox gate and a live command
+verification harness.
 
-The repository is public. From v1.4.0 the releases carry two ready-to-run binaries â€” `builder.exe`
-and `DiscordRAT.exe` â€” so no compiler is needed. The source stays in the repository and the
-binaries can be rebuilt from it at any time; see [Build Instructions](#build-instructions).
+The repository is public. Releases carry two ready to run binaries, `builder.exe` and
+`DiscordRAT.exe`, so no compiler is needed. The source stays in the repository and the binaries can
+be rebuilt from it at any time. See [Build Instructions](#build-instructions).
 
 ## Getting Started
 
-No coding required. Download `builder.exe` and `DiscordRAT.exe` from the
-[latest release](https://github.com/uniqlovedb4/Discord-RAT-Reborn/releases/latest), put both in the
-same folder, run `builder.exe`, fill in your bot token and guild id, and click **Build Payload**.
+No coding required.
 
 1. Create a bot at the [Discord Developer Portal](https://discord.com/developers/applications) and
-   enable **Message Content** under Bot â†’ Privileged Gateway Intents.
-2. Create a private server and give your own account a role with **Administrator**.
-3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed
-   Links and Manage Channels. Turn **Public Bot** off.
+   enable Message Content under Bot, Privileged Gateway Intents.
+2. Create a private server and give your own account a role with Administrator.
+3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed Links
+   and Manage Channels. Turn Public Bot off.
 4. Put `builder.exe` and `DiscordRAT.exe` in the same folder. The builder finds the stub next to
    itself; nothing else needs to be installed.
-5. Run `builder.exe`, paste the token and the guild id (right-click the server â†’ Copy Server ID).
-   **Test Token** proves the token before you build: it answers with the bot name or `Invalid token.`
-6. Optionally tick **Spoof file metadata** and click **Randomize Metadata**.
-7. Click **Build Payload** and choose where to save. A `session-N` channel appears in the server
-   once the payload runs there; type `!help` in it.
+5. Run `builder.exe`, paste the token and the guild id (right click the server, Copy Server ID).
+   Test Token proves the token before you build: it answers with the bot name or Invalid token.
+6. Optionally tick Spoof file metadata and click Randomize Metadata, or tick Encrypt payload.
+7. Click Build Payload and choose where to save. A session channel appears in the server once the
+   payload runs there. Type `!help` in it.
 
-The builder checks the release feed when it starts. If a newer release exists, **Update to vX.Y.Z**
-appears in the bottom-right of the status strip; one click downloads it, swaps the executable and
-restarts the builder. With no network, no button and no error â€” the current build just runs.
+The builder checks the release feed when it starts. If a newer release exists, an update button
+appears in the bottom right of the status strip. One click downloads it, swaps the executable and
+restarts the builder. With no network there is no button and no error; the current build just runs.
+
+## Session Channels
+
+Each host gets one channel named after its state and identity:
+
+```
+🟢session-1-DESKTOP-4F2L9     payload is running
+⭕session-1-DESKTOP-4F2L9     payload called !exit
+```
+
+The tag is the computer name with anything Discord rejects stripped out. If the computer name is
+shorter than five characters, the account name is used instead. The whole name is capped at 100
+characters, which is Discord's limit, and the suffix is trimmed before the tag is.
+
+When the channel is created the payload posts one notification:
+
+```
+@everyone ⛓️ New session opened session-1 | User: JohnDoe | IP: 192.168.1.24 | Admin: True | Use !startup to add to startup
+```
+
+The IP is the local IPv4 address of the host, taken from the first adapter that is up. It is not the
+public address and nothing leaves the machine to build the message. If no adapter is up the field
+reads `0.0.0.0` and the notification still posts.
+
+The channel id is written to `%APPDATA%\Microsoft\Windows\state.dat` and reused on the next start. That
+keeps a relaunched copy, for example after `!rootkit`, on the same channel instead of opening a
+second one. If the tagged name is refused by the guild, the builder falls back to the plain
+`session-N` name.
+
+## Payload Encryption
+
+The builder can wrap the finished payload in a loader, which is useful when the file has to survive
+a scan before it is opened:
+
+- The patched assembly is encrypted with AES-256-CBC, using a key generated per build.
+- The loader is a small C# executable compiled at build time with the framework's own compiler.
+  Nothing is downloaded and no binary stub is checked into the repository.
+- The encrypted assembly, its IV, its length and a magic value are appended to the loader as a
+  trailer. The loader reads its own file, checks the magic, decrypts into memory and passes the
+  bytes to `Assembly.Load`. Nothing is written to disk and the payload never exists as a file.
+- The order matters. Token and guild patching, plus metadata spoofing, run on the plain assembly
+  first. Encryption is the last step, because those literals are unreachable once the assembly is
+  wrapped.
+- If the compiler is missing, the build does not fail. The payload is saved unencrypted and the
+  status strip says so.
+
+What this does and does not do: it hides the assembly from a static scanner and from tools that
+look for readable strings in the file. It does not sign anything, it does not change behaviour, and
+the loader still has to decrypt in memory at run time, which a debugger can observe. It raises the
+cost of a quick scan, not the cost of a determined one.
 
 ## Metadata Spoofing
 
 A payload built straight from source carries its own version resource: `FileDescription = Discord
 RAT Reborn`, `OriginalFilename = DiscordRAT.exe`. That string is one of the cheapest things an
-analyst or an automated triage pipeline reads, because it needs no execution â€” a scanner opens the
-file, reads the resource, and has a verdict before anything runs.
+analyst or an automated triage pipeline reads, because it needs no execution. A scanner opens the
+file, reads the resource and has a verdict before anything runs.
 
-The builder rewrites the `RT_VERSION` resource of the compiled payload, so the file properties
-sheet and Task Manager show whatever you put in the fields:
+The builder rewrites the `RT_VERSION` resource of the compiled payload, so the file properties sheet
+and Task Manager show whatever you put in the fields:
 
 | Field | What it drives |
 |---|---|
-| `FileDescription` | The description column in Task Manager and the properties sheet |
-| `ProductName` | Product line in the properties sheet |
-| `CompanyName` | Vendor string |
-| `LegalCopyright` | Copyright line |
-| `OriginalFilename` | The name recorded inside the resource, independent of the file on disk |
-| `FileVersion` / `ProductVersion` | The numeric version, also written into the fixed version block |
+| FileDescription | The description column in Task Manager and the properties sheet |
+| ProductName | Product line in the properties sheet |
+| CompanyName | Vendor string |
+| LegalCopyright | Copyright line |
+| OriginalFilename | The name recorded inside the resource, independent of the file on disk |
+| FileVersion / ProductVersion | The numeric version, also written into the fixed version block |
 
-**Randomize Metadata** fills every field with a boring, real-world value â€” `Windows Host Process`,
-`Microsoft Corporation`, `10.0.19041.1` and so on â€” and matches `OriginalFilename` to your output
-name. Every field stays editable, so a specific build number or product line can be typed by hand.
+Randomize Metadata fills every field with a boring, real-world value such as `Windows Host Process`,
+`Microsoft Corporation`, `10.0.19041.1`, and matches OriginalFilename to your output name. Every field
+stays editable, so a specific build number or product line can be typed by hand.
 
-The rewrite runs after the token and guild patch and before the file is moved to the path you
-chose, on a temporary copy. It goes through the Windows resource API
-(`BeginUpdateResource`/`UpdateResource`/`EndUpdateResource`), which rebuilds the resource section
-and leaves the rest of the image byte-identical; the managed assembly, its metadata and its
-embedded plugins are untouched. If the write fails, nothing lands at your chosen path and the
-status line names the failure.
+The rewrite runs after the token and guild patch and before encryption, on a temporary copy. It goes
+through the Windows resource API, which rebuilds the resource section and leaves the rest of the
+image byte identical. If the write fails, nothing lands at your chosen path and the status line
+names the failure.
 
-What this does **not** do: it does not sign the file, so an unsigned binary with a Microsoft
-description is still unsigned, and it does not change the PE timestamp, the imports or the
-behaviour. It removes one static indicator and makes the file look like the thousands of other
-unsigned system binaries; it is not a general antivirus bypass, and the anti-VM gate is a separate
-mechanism.
+This does not sign the file. An unsigned binary with a Microsoft description is still unsigned. It
+removes one static indicator that has nothing to do with behaviour.
 
 ## Architecture
 
 ```
-builder.exe â”€â”€patchesâ”€â”€> DiscordRAT.exe â”€â”€gatewayâ”€â”€> Discord â”€â”€> operator
-   (token, guild id,       (net461, x64,           (session-N
-    allow-VM flag)          embedded plugins)        channel per host)
+builder.exe --patches--> DiscordRAT.exe --gateway--> Discord --> operator
+  (token, guild id,        (net461, x64,            (session channel
+   allow-VM flag,           embedded plugins)        per host)
+   optional loader)
 ```
 
-- **Gateway.** A raw `ClientWebSocket` client against `wss://gateway.discord.gg/?v=10&encoding=json`.
-  IDENTIFY uses `33281` = `GUILDS | GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT`. Heartbeat
-  `op 1` runs on the interval Discord supplies, `op 7` triggers a reconnect, and `RESUME` (`op 6`)
-  keeps the session across a drop. Retryable close codes back off 1/2/4/8/16/32/60 s with jitter;
-  fatal codes (`4004` and the `4010`â€“`4014` family) stop instead of looping.
-- **Session channels.** On first start the implant creates `session-N` in the guild and writes the
-  id to `%APPDATA%\Microsoft\Windows\state.dat`. Every later start â€” including the relaunch
-  `!rootkit` performs â€” reuses that channel when it still exists, so the operator's window never
-  goes silent. Deleting `state.dat` forces a fresh channel.
-- **Command dispatch.** One `switch` over the message text, 74 cases. Uploads arrive as message
-  attachments; replies carry text, embeds, or an attached file. The payload does not depend on
-  Discord.Net.
-- **Authorization.** Only the application owner's user id is accepted. A message from anyone else
-  is ignored once, with a visible `Unauthorized command` warning so a broken permission set is not
-  invisible. When the owner id is unknown, the guard falls back to guild + channel.
-- **Plugins.** Five assemblies are embedded resources of the payload and passed through a SHA256
-  check before `Assembly.Load`: password stealer, token grabber, webcam, rootkit, rootkit unloader.
-  A missing resource or a hash mismatch is reported by name, not as a traceback.
-- **Anti-VM gate.** `AntiVm.cs` runs before anything else in `Main`. Ten checks â€” CPUID hypervisor
-  bit, CPUID signature, WMI manufacturer/model, WMI BIOS, MAC OUI, guest registry keys, guest
-  processes, guest driver files, RDTSC timing, GPU secondary â€” produce a verdict on two or more
-  primary hits, or one primary hit plus the GPU check. On a hit with no override the process calls
-  `Environment.Exit(0)`: no console output, no file, no network, nothing for a sandbox to grade.
+- Gateway. A raw `ClientWebSocket` client against `wss://gateway.discord.gg/?v=10&encoding=json`.
+  Identify uses `33281` for GUILDS, GUILD_MESSAGES, DIRECT_MESSAGES and MESSAGE_CONTENT. Heartbeat
+  op 1 runs on the interval Discord supplies, op 7 triggers a reconnect, and op 6 resumes the
+  session instead of starting a new one.
+- Command dispatch. One `switch` over the message text, 74 cases. Uploads arrive as message
+  attachments and are handled by the command that asked for them.
+- Plugins. The password stealer, rootkit, unrootkit, webcam and token grabber are embedded in the
+  payload, pinned by SHA256 and loaded through `Assembly.Load` on first use. Nothing is fetched at
+  run time.
+- State. The session channel id lives in `%APPDATA%\Microsoft\Windows\state.dat`. The anti-VM
+  override reason is logged to `rat.log` in the same folder.
 
 ## Changelog Summary
 
+### v1.6.0
+
+- Session channels carry state and identity: `🟢session-1-NAME` while running,
+  `⭕session-1-NAME` after `!exit`. The name is the computer name with invalid characters
+  stripped, falling back to the account name, and capped at 100 characters.
+- The connection notification now reports the local IPv4 address instead of the public one, states
+  elevation as True or False, and points at `!startup`.
+- New Encrypt payload option in the builder. AES-256-CBC wrapper with a generated loader and a
+  per-build key. Token patching happens before encryption, never after.
+- Fixes: response disposal on channel delete, process handles in `!listprocess` are released,
+  `getip` returns `unknown` instead of throwing when the network is down, and the unauthorized
+  command warning is plain text again.
+- Both binaries are versioned `1.6.0.0`.
+
 ### v1.5.1
 
-- **Command expansion reverted.** The dispatch surface is back to the stable 74 commands from
-  v1.4.0. `Discord rat/CommandsExtra.cs` is gone, the 63 cases are out of the switch, and the
-  `--watchdog` branch is out of `Main`.
-- **Sandbox gate kept.** `AntiVm.IsSandbox` and the combined VM/sandbox verdict in `Main` are
+- Command expansion reverted. The switch is back to the stable 74 commands from v1.4.0.
+- Sandbox gate kept. `AntiVm.IsSandbox` and the combined VM and sandbox verdict in `Main` are
   unchanged from v1.5.0.
-- **Builder kept.** The auto-updater, **Test Token**, the status strip and the 450x500 layout are
-  unchanged from v1.5.0.
+- Builder kept. Auto updater, Test Token, status strip and the 450x500 layout are unchanged.
 - Both binaries are versioned `1.5.1.0`.
 
-> **Note on v1.5.0.** v1.5.1 reverts the 137-command expansion from v1.5.0 to ensure maximum
-> stability. The v1.5.0 command expansion is available in the git history but is not recommended
-> for production.
-
-### v1.5.0
-
-- **Sixty-three new commands.** The dispatch surface goes from 74 to 137 cases. System control,
-  file management, capture, interaction and network groups, all reachable with the same `!` prefix.
-  **Reverted in v1.5.1**; the handlers live in the v1.5.0 tag and are not part of this release.
-- **Sandbox gate.** `AntiVm.IsSandbox` closes the gap the hypervisor checks leave: account names,
-  host names, guest tools, working directories and all-virtual MAC sets. Strong hits are fatal
-  alone; the short-uptime and still-cursor signals are fatal only together.
-- **Watchdog.** `!watchdog` spawns a detached copy that waits for the payload process to exit and
-  relaunches it once, identified by `--watchdog <pid>` so it never forks a second level.
-- **Builder auto-updater.** On start the builder asks the GitHub release feed for the latest tag.
-  When it is newer, a **Update to vX.Y.Z** button appears in the status strip. The swap cannot happen
-  in-process, so a generated batch file waits for the builder to exit, copies the download over it
-  and starts it again. Offline or rate-limited, the button never appears and the build works.
-- **Test Token.** One click checks the pasted token against `GET /users/@me` and reports the bot
-  name on `200`, `Invalid token.` on `401`. Guild ids are validated as 17-20 digit snowflakes.
-- **Status strip.** The status line moved to a `StatusStrip` at the bottom of the window, with the
-  update button right-aligned in it.
-- Both binaries are versioned `1.5.0.0`.
+> Note on v1.5.0. v1.5.1 reverts the 137-command expansion from v1.5.0 to ensure maximum stability.
+> The v1.5.0 command expansion is available in the git history but is not recommended for
+> production.
 
 ### v1.4.0
 
-- **Builder rebuilt to a standard Windows layout.** 450x500 fixed window, Segoe UI 9pt, white
-  background, three group boxes (Connection, Payload, Version resource) and one action button. No
-  custom colours, no oversized type.
-- **Metadata spoofing.** Seven `VERSIONINFO` fields are rewritten in the compiled payload through
-  the Win32 resource API: `FileDescription`, `ProductName`, `CompanyName`, `LegalCopyright`,
-  `OriginalFilename`, `FileVersion` and `ProductVersion`. The replacement lands in the language
-  block the stub actually carries, so the shell and Task Manager show the new values.
-- **Randomize Metadata.** Fills every field with a plausible Microsoft value and matches
-  `OriginalFilename` to the chosen output name. Every field stays editable.
-- **Output name field.** The builder suggests the file name, sanitises it, and uses it as the
-  `SaveFileDialog` default, so the name on disk and the name in the resource agree.
-- **Single-file builder.** `dnlib` is embedded as a resource and resolved through
-  `AppDomain.AssemblyResolve`, so the release ships one `builder.exe` instead of an executable plus
-  a loose dependency.
-- **Pre-compiled releases.** `builder.exe` and `DiscordRAT.exe` are attached to the release. This
-  replaces the source-only policy that held through v1.3.0.
-- **Atomic build.** The patch and the resource rewrite run on a temporary copy and the result is
-  copied to the chosen path only after both succeed. A failure leaves no half-written payload.
+- Builder rebuilt to a standard Windows layout: 450x500 fixed window, Segoe UI 9pt, white
+  background, three group boxes and one action button.
+- Metadata spoofing through the Win32 resource API, with seven editable fields.
+- Randomize Metadata fills every field with a plausible value.
+- Output name field drives the save dialog default and the OriginalFilename value.
+- dnlib embedded in `builder.exe`, so the release ships one file with no loose dependency.
+- Atomic build: patch and rewrite happen on a temporary copy.
 - Both binaries are versioned `1.4.0.0`.
-
-### v1.3.0
-
-- **Anti-VM pre-flight gate.** Ten checks across CPUID, WMI, MAC OUI, registry, process, file,
-  timing and GPU, with a documented verdict. Runs before the gateway opens; silent exit on a hit.
-- **`RAT_ALLOW_VM=1` test override.** Exact string, one value. Allows the run and appends the reason
-  to `%APPDATA%\Microsoft\Windows\rat.log`.
-- **`RAT_VERIFY=1` verification bypass.** Dev-only. Accepts a bot-authored command and skips the
-  owner check, so `tests/CommandVerifier` can drive the payload with the bot token when no user
-  token is available. Never set it on a deployed build.
-- **Builder VM toggle.** A new **Allow VM (testing only)** checkbox. `Patch` now rewrites three
-  settings literals instead of two, baking the override into the payload.
-- **Session channel persistence.** `state.dat` keeps `session-N` across restarts, which fixes the
-  silent-channel bug after a `!rootkit` relaunch.
-- **Live command verification harness.** `tests/CommandVerifier` posts all 74 commands, waits on the
-  gateway, proves each reply against host state (attachment magic bytes, filesystem, registry,
-  Core Audio scalar, real process ids) and writes a JSON report. `tests/AntiVmTests` requires the
-  gate to agree with WMI `HypervisorPresent`.
-- **Intent fix.** IDENTIFY requested `32767`, which omits the privileged `MESSAGE_CONTENT` bit, so
-  Discord delivered every command with empty content. Now `33281`. This was the v1.2.0 silent
-  command bug.
-- **`!uacbypass` token reporting.** The SilentCleanup injection appends `--elevation-probe`; the
-  elevated child posts its own `IsUserAnAdmin()` result as `uacbypass: elevated=True/False` instead
-  of the parent claiming success for having created a task.
-- **Console output compiled out.** All payload `Console.WriteLine` calls moved behind `Log()`,
-  which is `#if DEBUG` only. A Release payload never opens a console.
-- **Documentation.** `AUDIT.md` (check table, false positives, known bypasses), 
-  `docs/LIVE-VERIFICATION.md` (what was observed and how), `docs/TROUBLESHOOTING.md` (nine new
-  rows), and this README.
-
-See [CHANGELOG.md](CHANGELOG.md) for the full entry and for v1.2.0.
 
 ## Build Instructions
 
-You do not need any of this to use the tool â€” the release binaries are enough. This section is for
+You do not need any of this to use the tool. The release binaries are enough. This section is for
 rebuilding them from source.
 
 Requirements: Windows 10 or 11 x64, the .NET Framework 4.6.1 targeting pack (Visual Studio 2019 with
-**.NET desktop development**, or the 4.6.1 developer pack), and the .NET SDK if you prefer
-`dotnet build`. A C++ toolset is optional â€” it only adds the CPUID shim.
+.NET desktop development, or the 4.6.1 developer pack), and the .NET SDK if you prefer
+`dotnet build`. A C++ toolset is optional and only adds the CPUID shim.
 
-Payload (the implant):
+Payload:
 
 ```powershell
 dotnet build "Discord rat\Discord rat.csproj" -c Release /warnaserror
@@ -257,65 +233,63 @@ dotnet build builder\builder.csproj -c Release `
   -p:GenerateResourceMSBuildRuntime=CurrentRuntime /warnaserror
 ```
 
-The two `GenerateResource` properties are needed when building with `dotnet` rather than
-`msbuild`; the WinForms resource step otherwise picks the wrong host architecture. Output:
-`builder\bin\Release\builder.exe`. `dnlib` is embedded in that single file, so the release ships no
-loose dependency; the `dnlib.dll` in the output folder is only the compile-time reference and can be
-deleted.
+The two GenerateResource properties are needed when building with `dotnet` rather than `msbuild`.
+The WinForms resource step otherwise picks the wrong host architecture. Output:
+`builder\bin\Release\builder.exe`. dnlib is embedded in that single file, so the release ships no
+loose dependency. The `dnlib.dll` next to it is only the compile time reference and can be deleted.
 
-Verifier and tests (never shipped, never run in CI against a live guild other than by hand):
+Verifier and tests:
 
 ```powershell
 dotnet build "tests\CommandVerifier\CommandVerifier.csproj" -c Release /warnaserror
 dotnet build "tests\AntiVmTests\AntiVmTests.csproj" -c Release /warnaserror
 ```
 
-`AntiVmTests` must be built `-p:PlatformTarget=x64` because the gate reads the native CPUID shim
+`AntiVmTests` must be built with `-p:PlatformTarget=x64` because the gate reads the native CPUID shim
 when one is present.
 
-CI (`.github/workflows/build.yml`) compiles the CPUID shim for x64 and x86 with `cl.exe`, builds
-the payload, the builder, the verifier and the tests, runs the tests, and asserts that `cpuid.dll`
-plus all five plugins are embedded in the output. It never runs the payload and never contacts
-Discord.
+CI compiles the CPUID shim for x64 and x86, builds the payload, the builder, the verifier and the
+tests, runs the tests and asserts that `cpuid.dll` plus all five plugins are embedded in the output.
+It never runs the payload and never contacts Discord.
 
 ## Deployment
 
-1. Create an application and bot at the [Discord Developer Portal](https://discord.com/developers/applications).
-   Reset the token and enable **Message Content** under Bot â†’ Privileged Gateway Intents.
+1. Create an application and bot at the Discord Developer Portal. Reset the token and enable Message
+   Content under Bot, Privileged Gateway Intents.
 2. Create a private server, clear `@everyone` permissions, and give your own account a role with
-   **Administrator**.
-3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed
-   Links and Manage Channels. Turn **Public Bot** off.
-4. Build the payload, then run `builder.exe`, paste the bot token and the guild id (right-click the
-   server â†’ Copy Server ID), and click **Build**. A save dialog asks where to write the payload;
-   cancelling writes nothing.
-5. Run the payload on the target. A `session-N` channel appears; type `!help` there.
-6. Use `!exit` to remove persistence and stop, or `!kill <session-N|all>` to delete channels.
+   Administrator.
+3. Invite the bot with View Channels, Send Messages, Attach Files, Read Message History, Embed Links
+   and Manage Channels. Turn Public Bot off.
+4. Build the payload, then run `builder.exe`, paste the bot token and the guild id (right click the
+   server, Copy Server ID), and click Build. A save dialog asks where to write the payload.
+   Cancelling writes nothing.
+5. Run the payload on the target. A session channel appears; type `!help` there.
+6. Use `!exit` to mark the channel inactive and stop, or `!kill <session-N|all>` to delete channels.
 
-**Why `MESSAGE_CONTENT` matters.** It is a privileged intent. Without it the bot connects and
-appears online, and every command is a no-op with no error, because Discord delivers the message
-with empty content. v1.2.0 had this bug twice: the portal toggle could be on and the payload still
-identified with `32767`, which omits the bit. v1.3.0 sends `33281`.
+**Why MESSAGE_CONTENT matters.** It is a privileged intent. Without it the bot connects and appears
+online, and every command is a no-op with no error, because Discord delivers the message with empty
+content. v1.2.0 had this bug twice: the portal toggle could be on and the payload still identified
+with `32767`, which omits the bit. v1.3.0 sends `33281`.
 
 **Why the anti-VM gate exists.** Automated analysis runs the sample in a hypervisor. A build that
 behaves identically inside VMware or VirtualBox hands the analyst a full C2 trace for free. The gate
 refuses to start there by default, silently, so a sandbox learns nothing from process behaviour
-alone. `RAT_ALLOW_VM=1` or the builder checkbox exists for your own testing in a VM; leave it off
-for anything you deploy. The check list and the verdict logic are in [AUDIT.md](AUDIT.md).
+alone. `RAT_ALLOW_VM=1` or the builder checkbox exists for your own testing in a VM. Leave it off for
+anything you deploy. The check list and the verdict logic are in [AUDIT.md](AUDIT.md).
 
-**Why the sandbox gate exists.** A hypervisor is only half the story: Cuckoo, CAPE, Joe Sandbox and
+**Why the sandbox gate exists.** A hypervisor is only half the story. Cuckoo, CAPE, Joe Sandbox and
 the vendor farms run on bare metal as often as not. `AntiVm.IsSandbox` runs after the hypervisor
-checks come back clean and looks for the other half â€” the account names, host names, guest tools,
+checks come back clean and looks for the other half: the account names, host names, guest tools,
 working directories and MAC ranges those farms use. A strong hit is fatal on its own. The two weak
 signals, a machine younger than five minutes and a cursor that did not move for two seconds, are
-fatal only together: either one alone would kill the payload on a freshly booted real desktop, and
+fatal only together. Either one alone would kill the payload on a freshly booted real desktop, and
 the mouse probe only runs when the uptime is short, so a normal launch pays nothing for it. A hit
-exits `0` with no console, no file and no network. `RAT_ALLOW_VM=1` bypasses both gates and logs the
+exits 0 with no console, no file and no network. `RAT_ALLOW_VM=1` bypasses both gates and logs the
 reason once to `%APPDATA%\Microsoft\Windows\rat.log`.
 
-**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender` and `!uacbypass` need an
-elevated payload. Started unelevated they answer `You dont have admin!` by design; the verifier
-reports them `SKIP: not elevated` rather than `FAIL`.
+**Elevated commands.** `!rootkit`, `!unrootkit`, `!disabledefender` and `!uacbypass` need an elevated
+payload. Started unelevated they answer `You dont have admin!` by design. The verifier reports them
+`SKIP: not elevated` rather than `FAIL`.
 
 ## Command Table
 
@@ -382,9 +356,9 @@ reports them `SKIP: not elevated` rather than `FAIL`.
 | `!listprocess` | List running processes |
 | `!prockill <name\|pid>` | Kill by exact process name or PID |
 | `!services` | Service state through `sc query` |
-| `!ports <host> [ports]` | TCP connect scan, 32 concurrent probes, 500 ms per port, comma separated list |
+| `!ports <host> [ports]` | TCP connect scan, 32 concurrent probes, 500 ms per port |
 | `!docker` | `docker ps -a` |
-| `!critproc` | Mark the payload process critical, terminating it bug checks the host |
+| `!critproc` | Mark the payload process critical; terminating it bug checks the host |
 | `!uncritproc` | Clear the critical-process flag |
 
 ### Credentials
@@ -402,7 +376,7 @@ reports them `SKIP: not elevated` rather than `FAIL`.
 | Command | Description |
 |---|---|
 | `!startup` | Add the payload to startup |
-| `!uacbypass` | Attempt a UAC bypass through SilentCleanup, then report the child's token state |
+| `!uacbypass` | Attempt a UAC bypass through SilentCleanup, then report the child token state |
 | `!rootkit` | Load and start the rootkit DLL |
 | `!unrootkit` | Stop and unload the rootkit |
 
@@ -429,7 +403,7 @@ reports them `SKIP: not elevated` rather than `FAIL`.
 | `!help` | List every command |
 | `!ping <host>` | Four ICMP echoes |
 | `!kill <session-N\|all>` | Delete one session channel or all of them |
-| `!exit` | Remove persistence and exit |
+| `!exit` | Mark the channel inactive, remove persistence and exit |
 | `!restart` | Restart the host |
 | `!shutdown` | Shut the host down |
 | `!logoff` | Log the current user off |
@@ -437,39 +411,40 @@ reports them `SKIP: not elevated` rather than `FAIL`.
 
 ## Troubleshooting
 
-Full tables â€” build, gateway and auth, anti-VM, plugins, persistence â€” are in
+Full tables for build, gateway and auth, anti-VM, plugins and persistence are in
 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). The five that come up first:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Payload exits immediately: no window, no Discord connection, no log | The anti-VM gate detected a hypervisor and called `Environment.Exit(0)` silently, by design | Run on bare metal, or set `RAT_ALLOW_VM=1` in the same session that starts the payload, or tick **Allow VM (testing only)** in the builder |
-| `!volume` reports `SKIP: no audio endpoint` | No default render endpoint on the host | Expected on a machine with no audio device. `!volume` needs an active endpoint; install or enable one |
+| Payload exits immediately: no window, no Discord connection, no log | The anti-VM or sandbox gate hit and called `Environment.Exit(0)` silently, by design | Run on bare metal, or set `RAT_ALLOW_VM=1` in the same session that starts the payload, or tick Allow VM in the builder |
+| `!volume` reports `SKIP: no audio endpoint` | No default render endpoint on the host | Expected on a machine with no audio device. Install or enable one |
 | `!rootkit` answers `You dont have admin!` | The payload is not elevated | Start the payload from an elevated context. The verifier reports this as `SKIP: not elevated` |
-| Bot is online but every command is ignored | `MESSAGE_CONTENT` is not actually granted, even with the portal toggle on | Enable it under Bot â†’ Privileged Gateway Intents **and** rebuild from v1.3.0 source, which identifies with `33281`. Before v1.3.0 the payload asked for `32767` and received empty content |
-| `401 Unauthorized` on every REST call | Stale or malformed token, usually whitespace from copy-paste, or a reset token still in the binary | Paste the token again and rebuild. A token reset invalidates every payload built with the old one |
+| Bot is online but every command is ignored | MESSAGE_CONTENT is not actually granted, even with the portal toggle on | Enable it under Bot, Privileged Gateway Intents, and rebuild from v1.3.0 or later, which identifies with `33281` |
+| 401 Unauthorized on every REST call | Stale or malformed token, usually whitespace from copy and paste, or a reset token still in the binary | Paste the token again and rebuild. A token reset invalidates every payload built with the old one |
 
 ## Requirements
 
-- Windows 10 or 11 (x64)
+- Windows 10 or 11 x64
 - .NET Framework 4.6.1 or later
-- A Discord account, a private server you control, and a bot application with **Message Content**
+- A Discord account, a private server you control, and a bot application with Message Content
 - Optional: a C++ toolset, only for the native CPUID shim
 
-## Credits & Upstream
+## Credits and Upstream
 
 - Original project: [moom825/Discord-RAT-2.0](https://github.com/moom825/Discord-RAT-2.0) at
   `d06ec89c57c7512989ef7d2080d6c5c5638fb470`
 - Rootkit component: [bytecode77/r77-rootkit](https://github.com/bytecode77/r77-rootkit)
-- Anti-virtualization module ported from [AdvDebug/AntiCrack-DotNet](https://github.com/AdvDebug/AntiCrack-DotNet) (MIT)
+- Anti-virtualization module ported from
+  [AdvDebug/AntiCrack-DotNet](https://github.com/AdvDebug/AntiCrack-DotNet) (MIT)
 
 Upstream carries no license, so all rights remain with its author. The MIT license here covers only
-the original contributions in this fork: the WinForms builder, the gateway reconnect and
-close-code handling, the owner-only command guard, the embedded plugin set with SHA256 pinning, the
-concurrent port scanner, the allocation-reduced screen streaming, the anti-VM gate, the session
-channel persistence, the verification harness, and the command surface added on top of upstream.
-No license is asserted over the upstream code or over the rootkit component, which keeps its own
-terms.
+the original contributions in this fork: the WinForms builder, the gateway reconnect and close code
+handling, the owner-only command guard, the embedded plugin set with SHA256 pinning, the concurrent
+port scanner, the allocation-reduced screen streaming, the anti-VM and sandbox gates, the session
+channel persistence and naming, the payload wrapper, the verification harness, and the command
+surface added on top of upstream. No license is asserted over the upstream code or over the rootkit
+component, which keeps its own terms.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT for the original contributions. See [LICENSE](LICENSE).

