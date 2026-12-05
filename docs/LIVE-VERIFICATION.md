@@ -1,4 +1,34 @@
+# Live verification - v1.8.0
+
+Status: **static verification only. No payload, verifier or builder was executed.**
+
+v1.8.0 changes the state file format and the rename path, so the command surface is unchanged but
+startup and shutdown behave differently. There is no live pass to record:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Payload builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Builder builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Verifier builds | pass | `dotnet build ... /warnaserror` -> 0 warnings, 0 errors |
+| Dispatch surface | pass | 74 `case "!` labels in `Program.cs` |
+| Verifier spec coverage | pass | 74 `CommandSpec` entries in `Commands.cs` |
+| State file format | pass | `state.dat` written as `id` plus `State`; a legacy bare id reads as `Active` |
+| Atomic state write | pass | temp file then `File.Replace` or `File.Move` |
+| Inactive recovery | pass | a saved `Inactive` state or a `⭕` name is renamed to `🟢` on startup |
+| Green stability | pass | a green name maps to `Active` before the suspicious check, so it is not demoted |
+| Rename throttle | pass | `ChannelRenameThrottle` allows two renames per ten minutes per channel |
+| Rename 429 | pass | `RenameSessionChannel` reads `retry_after`, adds one second, logs and retries |
+| Shutdown budget | pass | `MarkSessionInactive` caps the rename wait at five seconds |
+| Notice naming | pass | the connection message formats `SessionDisplayName()` |
+| Mention suppression | pass | `Send_message(..., false)` still adds `allowed_mentions: {"parse": []}` |
+| Live command pass | **not run** | no valid bot token; the token in the tree answers `401 Unauthorized` |
+
+The next live pass needs a fresh token. Run `CommandVerifier --launch <payload>` with
+`RAT_VERIFY=1` on a test host, then record the output below this entry.
+
+---
 # Live verification - v1.7.0
+
 
 Status: **static verification only. No payload, verifier or builder was executed.**
 

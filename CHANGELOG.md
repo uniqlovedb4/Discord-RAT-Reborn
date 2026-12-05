@@ -3,6 +3,53 @@
 All notable changes to this fork are recorded here. Version numbers follow the payload, not the
 builder; both projects are versioned together.
 
+## v1.8.0
+
+### Power-state tracking
+
+- `state.dat` now stores `channelId|State` instead of a bare id. The three states match the
+  channel tags: `Active`, `Suspicious` and `Inactive`.
+- The write goes to a temporary file and is swapped into place, so a power loss during the write
+  leaves the previous state intact instead of a truncated line.
+- Files written by v1.7.0 and earlier hold a bare id and are read as `Active`, which is what those
+  versions meant. A file with an unknown state name is discarded and rebuilt on the next start.
+
+### Startup persistence
+
+- The startup path loads the saved state alongside the channel id. A saved `Inactive` state, or a
+  channel whose name starts with `⭕`, is renamed to `🟢` immediately, even on a host that still
+  looks suspicious.
+- A green channel is never demoted to yellow on restart. A sudden power loss cannot run the
+  shutdown rename, so the file keeps `Active` and the next launch leaves the green tag alone.
+- A yellow channel is kept while the host still looks suspicious and is promoted when the machine
+  has been up for more than five minutes, matching the thirty minute in-process promotion.
+
+### Rename rate limits
+
+- New `ChannelRenameThrottle` enforces Discord's two renames per ten minutes per channel budget.
+- `RenameSessionChannel` reads `X-RateLimit-Remaining` and `X-RateLimit-Reset-After`, adds a one
+  second buffer for the rename bucket, and reads `retry_after` from a `429` body.
+- Renames are bounded by a budget. Shutdown uses five seconds so `!exit`, `!shutdown`, `!restart`
+  and `!logoff` are never held for the full ten minute window; a throttled rename is logged and
+  skipped, and the next launch retries because the channel name is the source of truth.
+
+### Naming and mentions
+
+- The connection notice now shows the sanitised account name, matching the channel tag.
+- The notice still sends `allowed_mentions: {"parse": []}`, so the text renders without a ping.
+
+### Documentation
+
+- README gains a `Channel State Tracking` section covering the three tags, the state file format and
+  the reboot rules.
+- `SECURITY.md` remains the contact point for abuse and vulnerability reports.
+
+### Verification
+
+- Payload, builder and verifier build with `/warnaserror`: 0 warnings, 0 errors.
+- Dispatch switch: 74 `case "!` labels, unchanged.
+- No payload, verifier or builder was executed for this release.
+
 ## v1.7.0
 
 ### Presence tracking

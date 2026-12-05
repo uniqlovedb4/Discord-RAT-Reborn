@@ -1,6 +1,6 @@
 # Discord RAT Reborn
 
-[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](#changelog-summary)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](#changelog-summary)
 [![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.6.1-512bd4.svg)](#build-instructions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078d4.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -102,12 +102,42 @@ machine that loses power, crashes or drops off the network cannot rename anythin
 no process left to send the request; in that case the channel keeps whatever tag it had and the
 silence is the signal.
 
-The channel id is written to `%APPDATA%\Microsoft\Windows\state.dat` and reused on the next start. That
-keeps a relaunched copy, for example after `!rootkit`, on the same channel instead of opening a
-second one. If the saved channel is still tagged offline from an earlier exit, the starting payload
-renames it back to green before anything else happens, so a recovered host does not sit in the
-channel list looking dead. If the tagged name is refused by the guild, creation falls back to the
+The channel id and its tag are written to `%APPDATA%\Microsoft\Windows\state.dat` and reused on the
+next start. That keeps a relaunched copy, for example after `!rootkit`, on the same channel instead
+of opening a second one. See [Channel State Tracking](#channel-state-tracking) for the file format
+and the reboot rules. If the saved channel is still tagged offline from an earlier exit, the
+starting payload renames it back to green before anything else happens, so a recovered host does
+not sit in the channel list looking dead. If the tagged name is refused by the guild, creation falls back to the
 plain `session-N` name.
+
+## Channel State Tracking
+
+Every session channel carries one of three tags, and the tag is mirrored in `state.dat`:
+
+| Tag | State | Meaning |
+|---|---|---|
+| 🟢 | `Active` | payload is running normally |
+| 🟡 | `Suspicious` | payload is running, host looks like a fresh analysis machine |
+| ⭕ | `Inactive` | payload stopped on purpose: `!exit`, `!shutdown`, `!restart` or `!logoff` |
+
+`state.dat` holds `channelId|State` and is written whenever the channel is created or its tag
+changes. On the next start the payload compares the file with the channel name:
+
+- A saved `Inactive` state, or a channel whose name starts with `⭕`, is renamed to `🟢` immediately.
+  That is what makes `!startup` recovery and a `!rootkit` relaunch land back on the same live
+  channel instead of opening a second one.
+- A saved `Active` state leaves a `🟢` channel alone. A sudden power loss cannot run the shutdown
+  rename, so the file still says `Active` and the next launch keeps the green tag exactly as it
+  was. The channel is never demoted to yellow on restart.
+- A `🟡` channel stays yellow while the host still looks suspicious. It is promoted after thirty
+  minutes in the same process, or immediately on a later launch once the machine has been up for
+  more than five minutes.
+
+Renames are throttled to Discord's two-per-ten-minutes channel budget. A rename that would exceed
+the budget, or a `429` whose `retry_after` is longer than the shutdown window, is logged and skipped;
+the next launch retries it because the channel name is the source of truth. `state.dat` is written
+to a temporary file and swapped into place, so a power loss during the write keeps the previous
+state instead of a half written line.
 
 ## Metadata Spoofing
 
@@ -176,6 +206,19 @@ renders as text and notifies nobody. Mentioning everyone once per host is noise;
 is the notification.
 
 ## Changelog Summary
+
+### v1.8.0
+
+- `state.dat` now stores the channel id and its tag (`Active`, `Suspicious`, `Inactive`) and writes
+  through a temporary file, so a power loss cannot leave a half written line.
+- A saved `Inactive` channel is renamed back to `🟢` on the next start, including a `!rootkit`
+  relaunch and a host that boots back from `!startup`.
+- A green channel is never demoted to yellow on restart. A sudden power loss leaves `Active` in the
+  file and the green tag stays.
+- The connection notice uses the sanitised account name.
+- Renames respect Discord's two-per-ten-minutes channel budget and read `retry_after` from a `429`
+  body. Throttled renames are logged and skipped instead of blocking shutdown.
+- Both binaries are versioned `1.8.0.0`.
 
 ### v1.7.0
 
